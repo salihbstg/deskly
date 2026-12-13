@@ -34,7 +34,11 @@ export function seeder(context: Context) {
     return { id, founderId, auth: await bearer(founderId, id) };
   };
   /** Trigger kuralları gereği ticket, ilk mesaj ve geçmiş birlikte yazılır. */
-  const ticket = async (companyId: string, assigneeId: string | null) => {
+  const ticket = async (
+    companyId: string,
+    assigneeId: string | null,
+    { id: fixedId, createdAt }: { id?: string; createdAt?: string } = {},
+  ) => {
     const email = `t${++sequence}@x.com`;
     return context.db.transaction(async (m) => {
       const [category] = await m.query(
@@ -42,9 +46,10 @@ export function seeder(context: Context) {
         [companyId, email],
       );
       const [{ id }] = await m.query(
-        `INSERT INTO tickets(company_id,category_id,assignee_id,requester_email,subject)
-         VALUES ($1,$2,$3,$4,'s') RETURNING id`,
-        [companyId, category.id, assigneeId, email],
+        `INSERT INTO tickets(id,company_id,category_id,assignee_id,requester_email,subject,created_at)
+         VALUES (COALESCE($5::uuid, uuid_generate_v4()),$1,$2,$3,$4,'s',
+                 COALESCE($6::timestamptz, now())) RETURNING id`,
+        [companyId, category.id, assigneeId, email, fixedId, createdAt],
       );
       await m.query(
         `INSERT INTO ticket_messages(company_id,ticket_id,sender_type,sender_email,body)

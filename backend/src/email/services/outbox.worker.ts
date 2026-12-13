@@ -28,8 +28,14 @@ import { TOKEN_TTL_MS, TokenService } from './token.service.js';
 export const MAX_ATTEMPTS = 5;
 const BACKOFF_MINUTES = [1, 5, 15, 60];
 const LEASE_MS = 60_000;
+const BATCH_SIZE = 10;
+/** Öncelikli kuyruk dolu olsa da her turda diğerlerine ayrılan yer. */
+const RESERVED_SLOTS = 2;
 
-// Diğer ticket bildirimleri ilgili aşamada eklenecek; o zamana dek PENDING kalır.
+// Yalnızca burada tanımlı tipler işlenir (REGISTRATION_VERIFICATION henüz
+// üretilmiyor). Her turda token'lı giriş/doğrulama e-postaları önce alınır;
+// diğer bildirimler bekliyorsa onlara en az RESERVED_SLOTS yer kalır, boş kalan
+// yerleri öncelikli kayıtlar doldurur.
 // Teslim en az bir kezdir: gönderimden sonra çökme mükerrer e-posta doğurabilir.
 const HANDLERS = {
   [NotificationType.STAFF_LOGIN]: {
@@ -75,6 +81,12 @@ const HANDLERS = {
 
 type HandledType = keyof typeof HANDLERS;
 
+const TYPES = Object.keys(HANDLERS) as HandledType[];
+// Token taşıyanlar (giriş, doğrulama, erişim bağlantısı) süreli ve beklenen
+// e-postalardır; atama ve diğer bilgilendirmelerden önce gider.
+const URGENT_TYPES = TYPES.filter((type) => HANDLERS[type].purpose);
+const NORMAL_TYPES = TYPES.filter((type) => !HANDLERS[type].purpose);
+
 @Injectable()
 export class OutboxWorker {
   private readonly logger = new Logger(OutboxWorker.name);
@@ -110,16 +122,43 @@ export class OutboxWorker {
   /** Kayıtları kilitleyip kiralar; gönderim transaction dışında yapılır. */
   private claim(): Promise<EmailNotification[]> {
     return this.dataSource.transaction(async (manager) => {
-      const due = await manager
-        .createQueryBuilder(EmailNotification, 'n')
-        .where('n.status = :status', { status: NotificationStatus.PENDING })
-        .andWhere({ type: In(Object.keys(HANDLERS)) })
-        .andWhere('(n.nextAttemptAt IS NULL OR n.nextAttemptAt <= now())')
-        .orderBy('n.createdAt')
-        .limit(10)
-        .setLock('pessimistic_write')
-        .setOnLocked('skip_locked')
-        .getMany();
+      const pick = async (
+        types: HandledType[],
+        limit: number,
+        exclude: EmailNotification[] = [],
+      ) => {
+        if (limit <= 0) return [];
+        const query = manager
+          .createQueryBuilder(EmailNotification, 'n')
+          .where('n.status = :status', { status: NotificationStatus.PENDING })
+          .andWhere({ type: In(types) })
+          .andWhere('(n.nextAttemptAt IS NULL OR n.nextAttemptAt <= now())');
+        if (exclude.length) {
+          query.andWhere('n.id NOT IN (:...ids)', {
+            ids: exclude.map(({ id }) => id),
+          });
+        }
+        return query
+          .orderBy('n.createdAt')
+          .limit(limit)
+          .setLock('pessimistic_write')
+          .setOnLocked('skip_locked')
+          .getMany();
+      };
+
+      const urgentSlots = BATCH_SIZE - RESERVED_SLOTS;
+      const urgent = await pick(URGENT_TYPES, urgentSlots);
+      const normal = await pick(NORMAL_TYPES, BATCH_SIZE - urgent.length);
+      // Diğerleri yer bıraktıysa kalan öncelikliler turu doldurur.
+      const rest =
+        urgent.length === urgentSlots
+          ? await pick(
+              URGENT_TYPES,
+              BATCH_SIZE - urgent.length - normal.length,
+              urgent,
+            )
+          : [];
+      const due = [...urgent, ...rest, ...normal];
       for (const notification of due) {
         notification.attempts += 1;
         notification.nextAttemptAt = new Date(Date.now() + LEASE_MS);
