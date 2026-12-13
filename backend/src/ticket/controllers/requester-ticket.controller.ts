@@ -2,6 +2,7 @@ import type { Response } from 'express';
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   NotFoundException,
   Param,
@@ -27,6 +28,7 @@ import { AcceptsAttachments } from '../attachments/upload.js';
 import { CreateMessageDto } from '../dto/create-message.dto.js';
 import { Ticket } from '../entities/ticket.entity.js';
 import { TicketMessageService } from '../services/ticket-message.service.js';
+import { TicketQueryService } from '../services/ticket-query.service.js';
 import { ticketView } from '../services/ticket-view.js';
 
 @Requesters()
@@ -36,7 +38,18 @@ export class RequesterTicketController {
     private readonly dataSource: DataSource,
     private readonly messages: TicketMessageService,
     private readonly attachments: AttachmentService,
+    private readonly tickets: TicketQueryService,
   ) {}
+
+  /** Misafirin listesi yoktur; erişimi token'daki ticket ile sınırlıdır. */
+  @Get()
+  findAll(
+    @CurrentAuth() auth: RequesterContext,
+    @Query() query: PaginationQueryDto,
+  ) {
+    if (auth.type !== 'customer') throw new ForbiddenException();
+    return this.tickets.findMine(auth, query);
+  }
 
   @Get(':ticketId')
   @UseGuards(RequesterTicketGuard)

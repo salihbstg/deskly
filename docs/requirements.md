@@ -8,7 +8,7 @@
 - Kurucu hesabı şirketin root hesabıdır.
 - Çalışan hesaplarını oluşturabilir ve yönetebilir.
 - Şirket ayarlarını yönetebilir.
-- Ticket'ları görüntüleyip kontrol edebilir ve gerektiğinde çalışan yerine süreci devralabilir. Employee ticket'ı founder'a devredemez. Founder'ın süreci devralması, ticket atamasını değiştirme veya ticket'ı üzerine alma yetkisi vermez (bkz. 3.2).
+- Şirketin ticket'larını, mesajlarını, eklerini ve atama geçmişini salt okunur görüntüleyebilir. Mesaj gönderemez, ticket atayamaz veya yeniden atayamaz, durum değiştiremez ve ticket kapatamaz. Employee ticket'ı founder'a devredemez.
 - Platformla doğrudan iletişim kurabilir.
 - İhtiyaç duyması halinde müşteri yönetimi işlemlerini gerçekleştirebilir.
 - Müşteri oluşturabilir, düzenleyebilir ve kısıtlayabilir.
@@ -216,3 +216,13 @@ Müşterilere aşağıdaki olaylarda bildirim gönderilir:
 - Şirket istatistiklerini görüntüleyebilir.
 - Şirketleri aktif veya deaktif yapabilir.
 - Herhangi bir şirket adına, platform yöneticisi kimliğiyle ticket oluşturabilir.
+
+## 10. Ticket Listeleme ve Arama
+
+- Founder ve Employee, şirketlerinin tüm ticket'larını listeler. Founder'ın erişimi salt okunurdur.
+- Customer yalnızca hesabına bağlı ticket'ları listeler (`CLOSED` dahil); atanan çalışan bilgisi gösterilmez. Hesap oluşmadan önce açılmış, hesaba bağlanmamış ticket'lar listede yer almaz. Engellenen müşteri listelemeye devam edebilir.
+- Guest için listeleme yoktur; yalnızca erişim bağlantısındaki ticket'ı görüntüler.
+- Founder ve Employee listesinde filtreler birlikte uygulanır: ticket ID (tam eşleşme), müşteri e-postası (kısmi; ticket açılışındaki ve müşterinin güncel adresi), konu (kısmi), durum, kategori, atanan çalışan veya atanmamış, oluşturulma tarihi aralığı.
+- E-posta ve konu araması büyük/küçük harf duyarsızdır. Konu aramasında Türkçe harf kuralları geçerlidir: `I` ile `ı`, `İ` ile `i` eşleşir; `I` ile `i`, `İ` ile `ı` eşleşmez (bu nedenle büyük `I` içeren "WIFI" gibi bir konu "wifi" aramasıyla bulunmaz). E-posta araması dil bağımsızdır (`I` ile `i` eşleşir). Mesaj içeriğinde arama yapılmaz.
+- Tarih aralığı saat dilimi içeren ISO-8601 değerleriyle verilir; başlangıç dahil, bitiş hariçtir.
+- Liste en yeni ticket'tan başlar; `CLOSED` ticket'lar da listede yer alır.

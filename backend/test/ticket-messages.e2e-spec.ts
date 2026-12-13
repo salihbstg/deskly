@@ -266,9 +266,16 @@ describe('Ticket mesajları (e2e)', () => {
       await http().get(path).set(auth).expect(status);
       await http().post(path).set(auth).send({ content: 'x' }).expect(status);
     };
-    for (const auth of [s.a.auth, s.customer, s.guest]) {
+    for (const auth of [s.customer, s.guest]) {
       await call(paths[0], auth, 403);
     }
+    // Founder okur, yazamaz.
+    await http().get(paths[0]).set(s.a.auth).expect(200);
+    await http()
+      .post(paths[0])
+      .set(s.a.auth)
+      .send({ content: 'x' })
+      .expect(403);
     await call(paths[1], s.a.auth, 403);
     await call(paths[1], s.staff, 403);
     await call(paths[0], {}, 401);

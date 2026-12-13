@@ -51,6 +51,7 @@ import { TicketStatus } from '../enums/ticket-status.enum.js';
   unique: true,
   where: `"status" <> 'CLOSED' AND "customer_id" IS NOT NULL`,
 })
+@Index('idx_tickets_company_created', ['companyId', 'createdAt'])
 @Index('idx_tickets_list', ['companyId', 'status', 'createdAt'])
 @Index('idx_tickets_assignee', ['companyId', 'assigneeId', 'status'])
 @Index('idx_tickets_category', ['companyId', 'categoryId'])

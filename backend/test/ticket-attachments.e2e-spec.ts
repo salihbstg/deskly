@@ -348,10 +348,9 @@ describe('Ticket ekleri (e2e)', () => {
     const other = await setup();
     const second = await seed.ticket(s.a.id, s.employee);
     await http().get(staffUrl).expect(401);
-    await http()
-      .get(staffUrl)
-      .set(await seed.bearer(s.a.founderId, s.a.id))
-      .expect(403);
+    // Founder kendi şirketinin ekini indirir; başka şirketinki 404.
+    await http().get(staffUrl).set(s.a.auth).expect(200);
+    await http().get(staffUrl).set(other.a.auth).expect(404);
     await http()
       .get(myUrl)
       .set(await seed.bearer(s.a.founderId, s.a.id))

@@ -156,6 +156,13 @@ PGOPTIONS="-c lock_timeout=5s" npm run migration:run:prod
 Yerel ölçüm (sentetik veri, üretim değil): 100 bin satır (17 MB) ≈ 0,8 sn,
 300 bin satır (48 MB) ≈ 1,6 sn. Daha büyük tabloda ölçülmedi.
 
+### `1797180000000` ticket liste index'i
+
+- `tickets(company_id, created_at)` index'ini ekler. Uygulanmasa da uygulama
+  çalışır; yalnızca varsayılan liste ve tarih filtresi index'siz kalır.
+- Index `CONCURRENTLY` olmadan oluşturulur: süre boyunca `tickets` tablosuna
+  yazma bekler, okuma sürer. Süre gerçek veri hacminde ölçülmedi.
+
 ## Telemetri
 
 Varsayılan kapalıdır. `OBSERVE_ENABLED=true` ve gerçek `OBSERVE_APP_KEY` /

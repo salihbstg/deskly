@@ -2,7 +2,7 @@ import request from 'supertest';
 import { seeder } from './utils/seed.js';
 import { createTestApp } from './utils/test-app.js';
 
-describe('Employee ticket listeleme ve detay (e2e)', () => {
+describe('Ticket listeleme, arama ve okuma yetkileri (e2e)', () => {
   let context: Awaited<ReturnType<typeof createTestApp>>;
   let seed: ReturnType<typeof seeder>;
 
@@ -200,7 +200,7 @@ describe('Employee ticket listeleme ve detay (e2e)', () => {
     await http().get(`/tickets/${closed.id}`).set(a.staff).expect(200);
   });
 
-  it('Founder, Customer, Guest, pasif ve kimliksiz erişemez', async () => {
+  it('Customer, Guest, pasif ve kimliksiz erişemez', async () => {
     const a = await setup();
     const t = await seed.ticket(a.id, null);
     const [customer] = await seed.sql(
@@ -214,11 +214,7 @@ describe('Employee ticket listeleme ve detay (e2e)', () => {
       companyId: a.id,
       type: 'guest',
     });
-    const forbidden = [
-      a.auth,
-      await seed.bearer(customer.id, a.id, 'customer'),
-      guest,
-    ];
+    const forbidden = [await seed.bearer(customer.id, a.id, 'customer'), guest];
     for (const path of ['/tickets', `/tickets/${t.id}`]) {
       for (const auth of forbidden) {
         await http().get(path).set(auth).expect(403);
@@ -230,5 +226,392 @@ describe('Employee ticket listeleme ve detay (e2e)', () => {
     ]);
     await http().get('/tickets').set(a.staff).expect(401);
     await http().get(`/tickets/${t.id}`).set(a.staff).expect(401);
+  });
+
+  const createCustomer = async (companyId: string, email: string) => {
+    const [{ id }] = await seed.sql(
+      `INSERT INTO customers(company_id,email,full_name,email_verified_at)
+       VALUES ($1,$2,'C',now()) RETURNING id`,
+      [companyId, email],
+    );
+    return {
+      id: id as string,
+      auth: await seed.bearer(id as string, companyId, 'customer'),
+    };
+  };
+  const link = (ticketId: string, customerId: string) =>
+    seed.sql('UPDATE tickets SET customer_id=$2 WHERE id=$1', [
+      ticketId,
+      customerId,
+    ]);
+  const guestAuth = (companyId: string, ticketId: string) =>
+    seed.sign({ sub: ticketId, ticketId, companyId, type: 'guest' });
+  const subject = (ticketId: string, value: string) =>
+    seed.sql('UPDATE tickets SET subject=$2 WHERE id=$1', [ticketId, value]);
+  const category = async (ticketId: string) =>
+    (
+      await seed.sql('SELECT category_id id FROM tickets WHERE id=$1', [
+        ticketId,
+      ])
+    )[0].id as string;
+  const found = async (auth: Record<string, string>, query: object) =>
+    ids(await list(auth, query));
+
+  it('Founder liste, detay, atama geçmişi ve mesajları okur', async () => {
+    const a = await setup();
+    const b = await setup();
+    const t = await seed.ticket(a.id, a.employee);
+    const foreign = await seed.ticket(b.id, b.employee);
+    await seed.sql(
+      `INSERT INTO ticket_assignment_history(company_id,ticket_id,new_assignee_id,method,reason)
+       VALUES ($1,$2,$3,'AUTO','NEW_TICKET')`,
+      [a.id, t.id, a.employee],
+    );
+
+    expect(await found(a.auth, {})).toEqual([t.id]);
+    const detail = await http().get(`/tickets/${t.id}`).set(a.auth).expect(200);
+    expect(detail.body.assignmentHistory).toMatchObject([
+      { reason: 'NEW_TICKET', newAssignee: { id: a.employee } },
+    ]);
+    const messages = await http()
+      .get(`/tickets/${t.id}/messages`)
+      .set(a.auth)
+      .expect(200);
+    expect(messages.body.meta.total).toBe(1);
+
+    for (const path of [
+      `/tickets/${foreign.id}`,
+      `/tickets/${foreign.id}/messages`,
+    ]) {
+      await http().get(path).set(a.auth).expect(404);
+    }
+    expect(await found(a.auth, { ticketId: foreign.id })).toEqual([]);
+  });
+
+  it('Founder mesaj gönderemez, atayamaz, durum değiştiremez ve kapatamaz', async () => {
+    const a = await setup();
+    const other = await seed.user(a.id);
+    const t = await seed.ticket(a.id, a.employee);
+    const snapshot = () =>
+      seed.sql(
+        `SELECT t.status, t.assignee_id, t.updated_at,
+                (SELECT count(*)::int FROM ticket_messages WHERE ticket_id=t.id) messages,
+                (SELECT count(*)::int FROM email_notifications WHERE ticket_id=t.id) mails
+         FROM tickets t WHERE t.id=$1`,
+        [t.id],
+      );
+    const before = await snapshot();
+
+    await http()
+      .post(`/tickets/${t.id}/messages`)
+      .set(a.auth)
+      .send({ content: 'x' })
+      .expect(403);
+    await http()
+      .patch(`/tickets/${t.id}/assignment`)
+      .set(a.auth)
+      .send({ employeeId: other })
+      .expect(403);
+    for (const status of ['IN_PROGRESS', 'RESOLVED', 'CLOSED']) {
+      await http()
+        .patch(`/tickets/${t.id}/status`)
+        .set(a.auth)
+        .send({ status })
+        .expect(403);
+    }
+
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('e-posta araması eski ticket adresini ve güncel müşteri adresini bulur', async () => {
+    const a = await setup();
+    const b = await setup();
+    const t = await seed.ticket(a.id, a.employee);
+    await seed.ticket(a.id, a.employee);
+    const customer = await createCustomer(a.id, t.email);
+    await link(t.id, customer.id);
+    await seed.sql('UPDATE customers SET email=$2 WHERE id=$1', [
+      customer.id,
+      'yeni.adres_x@ornek.com',
+    ]);
+    // Başka şirkette aynı adres karışmaz.
+    const foreign = await seed.ticket(b.id, b.employee);
+    const stranger = await createCustomer(b.id, 'yeni.adres_x@ornek.com');
+    await link(foreign.id, stranger.id);
+
+    for (const email of [
+      t.email,
+      t.email.toUpperCase(),
+      '  Yeni.Adres_X@ORNEK.com ',
+      'adres_x@',
+    ]) {
+      expect(await found(a.staff, { email })).toEqual([t.id]);
+      expect(await found(a.auth, { email })).toEqual([t.id]);
+    }
+    // Joker karakterler düz metindir.
+    for (const email of ['%', 'adres%ornek', 'yeni_adres', '\\']) {
+      expect(await found(a.staff, { email })).toEqual([]);
+    }
+    expect(await found(a.staff, { email: '_' })).toEqual([t.id]);
+  });
+
+  it('konu araması kısmi ve büyük/küçük harf duyarsızdır; jokerler düz metindir', async () => {
+    const a = await setup();
+    const b = await setup();
+    const percent = await seed.ticket(a.id, null);
+    const underscore = await seed.ticket(a.id, null);
+    const slash = await seed.ticket(a.id, null);
+    await subject(percent.id, 'Fatura %50 indirim');
+    await subject(underscore.id, 'Fatura kod_1');
+    await subject(slash.id, 'Yol C:\\temp');
+    const foreign = await seed.ticket(b.id, null);
+    await subject(foreign.id, 'Fatura %50 indirim');
+
+    expect(await found(a.staff, { subject: 'FATURA' })).toEqual([
+      underscore.id,
+      percent.id,
+    ]);
+    expect(await found(a.staff, { subject: '%' })).toEqual([percent.id]);
+    expect(await found(a.staff, { subject: '_' })).toEqual([underscore.id]);
+    expect(await found(a.staff, { subject: '\\' })).toEqual([slash.id]);
+    expect(await found(a.staff, { subject: 'yok' })).toEqual([]);
+  });
+
+  it('konu araması Türkçe I/ı ve İ/i çiftlerini ayrı tutar', async () => {
+    const a = await setup();
+    const titled = async (value: string) => {
+      const t = await seed.ticket(a.id, null);
+      await subject(t.id, value);
+      return t.id;
+    };
+    const light = await titled('IŞIK');
+    const refund = await titled('İADE');
+    const wet = await titled('ISLAK');
+    const lower = await titled('ılık iğne');
+    const solution = await titled('ÇÖZÜM ÖĞÜN ŞÜPHE');
+
+    for (const [term, expected] of [
+      ['ışık', [light]],
+      ['Işık', [light]],
+      ['iade', [refund]],
+      ['İade', [refund]],
+      ['ıslak', [wet]],
+      ['ILIK', [lower]],
+      ['İĞNE', [lower]],
+      // I ile i, İ ile ı eşit değildir.
+      ['işik', []],
+      ['ıade', []],
+      ['Iade', []],
+      ['islak', []],
+      ['İSLAK', []],
+      ['ilik', []],
+      ['IĞNE', []],
+      // Diğer harfler etkilenmez.
+      ['çözüm', [solution]],
+      ['öğün şüphe', [solution]],
+    ] as const) {
+      expect([term, await found(a.staff, { subject: term })]).toEqual([
+        term,
+        expected,
+      ]);
+    }
+  });
+
+  it('e-posta araması dil bağımsız kalır: büyük I küçük i ile eşleşir', async () => {
+    const a = await setup();
+    const t = await seed.ticket(a.id, null);
+    const customer = await createCustomer(a.id, 'ilker.isik@x.com');
+    await link(t.id, customer.id);
+
+    expect(await found(a.staff, { email: 'ILKER.ISIK' })).toEqual([t.id]);
+    expect(await found(a.staff, { email: 'ılker' })).toEqual([]);
+  });
+
+  it('filtrelerin tamamı birlikte uygulanır ve toplamı doğru sayar', async () => {
+    const a = await setup();
+    const b = await setup();
+    const createdAt = '2026-03-01T10:00:00Z';
+    const t = await seed.ticket(a.id, a.employee, { createdAt });
+    await subject(t.id, 'Kargo gecikti');
+    const other = await seed.ticket(a.id, null, { createdAt });
+    await subject(other.id, 'Kargo gecikti');
+    const query = {
+      ticketId: t.id,
+      email: t.email,
+      subject: 'kargo',
+      status: 'OPEN',
+      categoryId: await category(t.id),
+      assigneeId: a.employee,
+      createdFrom: '2026-03-01T00:00:00Z',
+      createdTo: '2026-03-02T00:00:00Z',
+      limit: 1,
+    };
+
+    const body = await list(a.staff, query);
+    expect(ids(body)).toEqual([t.id]);
+    expect(body.meta).toEqual({ page: 1, limit: 1, total: 1, totalPages: 1 });
+    expect(await found(a.staff, { ...query, assigneeId: 'none' })).toEqual([]);
+    expect(await found(a.staff, { ...query, status: 'CLOSED' })).toEqual([]);
+    expect(await found(b.staff, query)).toEqual([]);
+    // Filtre şirket sınırını kaldıramaz.
+    expect(await found(b.staff, { email: t.email })).toEqual([]);
+    expect((await list(a.staff, { subject: 'kargo', limit: 1 })).meta).toEqual({
+      page: 1,
+      limit: 1,
+      total: 2,
+      totalPages: 2,
+    });
+  });
+
+  it('tarih aralığı from dahil, to hariçtir ve saat diliminden bağımsızdır', async () => {
+    const a = await setup();
+    const at = (createdAt: string) =>
+      seed.ticket(a.id, null, { createdAt }).then((t) => t.id);
+    const before = await at('2026-03-01T09:59:59.999Z');
+    const start = await at('2026-03-01T10:00:00Z');
+    const inside = await at('2026-03-01T11:00:00Z');
+    const end = await at('2026-03-01T12:00:00Z');
+
+    for (const [createdFrom, createdTo] of [
+      ['2026-03-01T10:00:00Z', '2026-03-01T12:00:00Z'],
+      ['2026-03-01T13:00:00+03:00', '2026-03-01T07:00:00-05:00'],
+    ]) {
+      expect(await found(a.staff, { createdFrom, createdTo })).toEqual([
+        inside,
+        start,
+      ]);
+    }
+    expect(
+      await found(a.staff, { createdFrom: '2026-03-01T12:00:00Z' }),
+    ).toEqual([end]);
+    expect(await found(a.staff, { createdTo: '2026-03-01T10:00:00Z' })).toEqual(
+      [before],
+    );
+  });
+
+  it('eşit createdAt id ile sıralanır; sayfalar tekrarsızdır ve CLOSED listededir', async () => {
+    const a = await setup();
+    const createdAt = '2026-03-01T10:00:00Z';
+    const created: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      created.push((await seed.ticket(a.id, null, { createdAt })).id);
+    }
+    await move(a.id, created[0], a.employee, 'OPEN', 'CLOSED');
+
+    const pages: string[] = [];
+    for (let page = 1; page <= 3; page++) {
+      pages.push(...(await found(a.staff, { page, limit: 2 })));
+    }
+    expect(pages).toEqual([...created].sort());
+  });
+
+  it('geçersiz arama parametrelerini 400 ile reddeder', async () => {
+    const a = await setup();
+    for (const query of [
+      { ticketId: 'x' },
+      { email: '' },
+      { subject: '   ' },
+      { createdFrom: '2026-01-01' },
+      { createdTo: '2026-01-01T10:00:00' },
+      {
+        createdFrom: '2026-01-02T00:00:00Z',
+        createdTo: '2026-01-01T00:00:00Z',
+      },
+      {
+        createdFrom: '2026-01-01T00:00:00Z',
+        createdTo: '2026-01-01T00:00:00Z',
+      },
+    ]) {
+      await http().get('/tickets').query(query).set(a.staff).expect(400);
+    }
+    for (const url of [
+      // Kodlanmamış + boşluğa dönüşür.
+      '/tickets?createdFrom=2026-01-01T00:00:00+03:00',
+      '/tickets?email=a&email=b',
+      '/tickets?subject=%00',
+    ]) {
+      await http().get(url).set(a.staff).expect(400);
+    }
+  });
+
+  it('Customer yalnızca hesabına bağlı ticketları listeler', async () => {
+    const a = await setup();
+    const b = await setup();
+    const at = (hour: number) => ({ createdAt: `2026-03-01T${hour}:00:00Z` });
+    const closed = await seed.ticket(a.id, a.employee, at(10));
+    await move(a.id, closed.id, a.employee, 'OPEN', 'CLOSED');
+    const open = await seed.ticket(a.id, a.employee, at(11));
+    const customer = await createCustomer(a.id, 'musteri@x.com');
+    await link(closed.id, customer.id);
+    await link(open.id, customer.id);
+
+    // Aynı adresle açılmış ama hesaba bağlanmamış (misafir) ticket.
+    const unlinked = await createCustomer(a.id, 'bos@x.com');
+    const guestTicket = await seed.ticket(a.id, null);
+    await seed.sql('UPDATE customers SET email=$2 WHERE id=$1', [
+      unlinked.id,
+      guestTicket.email,
+    ]);
+    const neighbour = await createCustomer(a.id, 'komsu@x.com');
+    const theirs = await seed.ticket(a.id, null);
+    await link(theirs.id, neighbour.id);
+    const foreign = await seed.ticket(b.id, null);
+    await link(foreign.id, (await createCustomer(b.id, 'musteri@x.com')).id);
+
+    const mine = async (auth: Record<string, string>, query: object = {}) =>
+      (await http().get('/my/tickets').query(query).set(auth).expect(200)).body;
+    const body = await mine(customer.auth, {
+      companyId: b.id,
+      customerId: neighbour.id,
+    });
+    expect(ids(body)).toEqual([open.id, closed.id]);
+    expect(body.meta).toEqual({ page: 1, limit: 10, total: 2, totalPages: 1 });
+    expect(Object.keys(body.data[0]).sort()).toEqual([
+      'categoryId',
+      'createdAt',
+      'id',
+      'status',
+      'subject',
+    ]);
+    expect(ids(await mine(customer.auth, { page: 2, limit: 1 }))).toEqual([
+      closed.id,
+    ]);
+    expect((await mine(unlinked.auth)).data).toEqual([]);
+    await http()
+      .get('/my/tickets')
+      .query({ limit: 101 })
+      .set(customer.auth)
+      .expect(400);
+
+    // Engelli müşteri görüntülemeye devam eder.
+    await http()
+      .post('/blocked-emails')
+      .set(a.auth)
+      .send({ email: 'musteri@x.com', reason: 'deneme' })
+      .expect(201);
+    expect(ids(await mine(customer.auth))).toEqual([open.id, closed.id]);
+
+    await seed.sql('UPDATE customers SET is_active=false WHERE id=$1', [
+      customer.id,
+    ]);
+    await http().get('/my/tickets').set(customer.auth).expect(401);
+  });
+
+  it('Guest, personel ve kimliksiz müşteri listesine; Customer ve Guest personel okumalarına erişemez', async () => {
+    const a = await setup();
+    const t = await seed.ticket(a.id, a.employee);
+    const customer = await createCustomer(a.id, t.email);
+    await link(t.id, customer.id);
+    const guest = await guestAuth(a.id, t.id);
+
+    for (const auth of [guest, a.staff, a.auth]) {
+      await http().get('/my/tickets').set(auth).expect(403);
+    }
+    await http().get('/my/tickets').expect(401);
+    for (const auth of [customer.auth, guest]) {
+      for (const path of ['/tickets', `/tickets/${t.id}/messages`]) {
+        await http().get(path).set(auth).expect(403);
+      }
+    }
   });
 });

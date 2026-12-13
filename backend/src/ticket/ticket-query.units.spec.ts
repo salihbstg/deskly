@@ -26,6 +26,53 @@ describe('Ticket okuma birimleri', () => {
     );
   });
 
+  it('arama ve tarih filtrelerini kabul eder; e-postayı normalize eder', async () => {
+    expect(
+      await errors({
+        ticketId: '2f1c1c1e-7b7a-4c39-9a51-0c1b2a3d4e5f',
+        email: ' Ali@ ',
+        subject: 'fatura',
+        createdFrom: '2026-01-01T00:00:00+03:00',
+        createdTo: '2026-01-01T00:00:00.000001+03:00',
+      }),
+    ).toEqual([]);
+    expect(await errors({ createdFrom: '2026-01-01T10:00Z' })).toEqual([]);
+    expect(
+      plainToInstance(ListTicketsQueryDto, { email: ' Ali@X.com ' }).email,
+    ).toBe('ali@x.com');
+  });
+
+  it.each([
+    ['ticketId', 'abc'],
+    ['email', '   '],
+    ['email', 'a'.repeat(255)],
+    ['email', ['a', 'b']],
+    ['email', 'a\u0000'],
+    ['subject', ''],
+    ['subject', 'a'.repeat(201)],
+    ['subject', ['a', 'b']],
+    ['subject', '\u0000'],
+    ['createdFrom', '2026-01-01'],
+    ['createdFrom', '2026-01-01T10:00:00'],
+    ['createdFrom', '2026-02-30T10:00:00Z'],
+    ['createdFrom', '0000-01-01T10:00:00Z'],
+    ['createdTo', '2026-01-01T10:00:00+23:00'],
+    ['createdTo', 'dün'],
+  ])('%s=%s reddedilir', async (field, value) => {
+    expect(await errors({ [field]: value })).toEqual([field]);
+  });
+
+  it('ters veya eşit tarih aralığını reddeder', async () => {
+    for (const [createdFrom, createdTo] of [
+      ['2026-01-02T00:00:00Z', '2026-01-01T00:00:00Z'],
+      ['2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'],
+      // Aynı an, farklı saat dilimi.
+      ['2026-01-01T03:00:00+03:00', '2026-01-01T00:00:00Z'],
+    ]) {
+      expect(await errors({ createdFrom, createdTo })).toEqual(['createdTo']);
+    }
+  });
+
   it('bulunamayan ticket 404 ve sorgu şirketle sınırlı', async () => {
     const manager = { findOneBy: vi.fn().mockResolvedValue(null) };
     const service = new TicketQueryService(

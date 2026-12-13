@@ -30,7 +30,10 @@ import { UpdateTicketAssignmentDto } from '../dto/update-ticket-assignment.dto.j
 import { ManualAssignmentService } from '../services/manual-assignment.service.js';
 import { TicketStatusService } from '../services/ticket-status.service.js';
 
-/** Founder ticket operasyonlarına katılmaz. */
+/**
+ * Founder ticket operasyonlarına katılmaz; yalnızca açıkça işaretlenen GET
+ * route'larını okur. Yeni route'lar varsayılan olarak ona kapalıdır.
+ */
 @Roles(UserRole.EMPLOYEE)
 @Controller('tickets')
 export class StaffTicketController {
@@ -43,6 +46,7 @@ export class StaffTicketController {
   ) {}
 
   @Get()
+  @Roles(UserRole.EMPLOYEE, UserRole.FOUNDER)
   findAll(
     @CurrentAuth() auth: AuthContext,
     @Query() query: ListTicketsQueryDto,
@@ -51,6 +55,7 @@ export class StaffTicketController {
   }
 
   @Get(':ticketId')
+  @Roles(UserRole.EMPLOYEE, UserRole.FOUNDER)
   findOne(
     @CurrentAuth() auth: AuthContext,
     @Param('ticketId', ParseUUIDPipe) ticketId: string,
@@ -82,6 +87,7 @@ export class StaffTicketController {
   }
 
   @Get(':ticketId/messages')
+  @Roles(UserRole.EMPLOYEE, UserRole.FOUNDER)
   findMessages(
     @CurrentAuth() auth: AuthContext,
     @Param('ticketId', ParseUUIDPipe) ticketId: string,
@@ -108,6 +114,7 @@ export class StaffTicketController {
   }
 
   @Get(':ticketId/attachments/:attachmentId')
+  @Roles(UserRole.EMPLOYEE, UserRole.FOUNDER)
   async download(
     @CurrentAuth() auth: AuthContext,
     @Param('ticketId', ParseUUIDPipe) ticketId: string,

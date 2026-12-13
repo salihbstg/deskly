@@ -34,7 +34,14 @@ describe('Migration zinciri (PostgreSQL)', () => {
         `SELECT 1 FROM pg_constraint WHERE conname='uq_ticket_attachments_storage_key'`,
       );
     expect(await storageKeyUnique()).toHaveLength(1);
-    // TICKET_UNASSIGNED migration'ı zincirin sonundadır.
+    const listIndex = () =>
+      db.query(
+        `SELECT 1 FROM pg_indexes WHERE indexname='idx_tickets_company_created'`,
+      );
+    expect(await listIndex()).toHaveLength(1);
+    // Ticket liste index'i zincirin sonundadır; altında TICKET_UNASSIGNED var.
+    await db.undoLastMigration();
+    expect(await listIndex()).toHaveLength(0);
     await db.undoLastMigration();
     const [{ types }] = await db.query(
       'SELECT enum_range(NULL::notification_type_enum)::text AS types',
@@ -52,6 +59,7 @@ describe('Migration zinciri (PostgreSQL)', () => {
       ),
     ).rejects.toThrow(/enum/);
     await db.runMigrations();
+    expect(await listIndex()).toHaveLength(1);
     expect(await schemaDiff()).toEqual([]);
   });
 

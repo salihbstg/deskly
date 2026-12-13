@@ -68,6 +68,16 @@ Sistemde dört temel ticket durumu bulunur:
 - Bir şirket yalnızca kendi bünyesindeki ticket'ları görüntüleyebilir ve yönetebilir.
 - Şirketler başka şirketlerin müşterilerine ve ticket kayıtlarına erişemez.
 
+### 4.1 Ticket Listeleme ve Arama
+
+- Founder ve Employee, şirketlerinin tüm ticket'larını listeler. Founder'ın erişimi salt okunurdur.
+- Customer yalnızca hesabına bağlı ticket'ları listeler (`CLOSED` dahil); atanan çalışan bilgisi gösterilmez. Hesap oluşmadan önce açılmış, hesaba bağlanmamış ticket'lar listede yer almaz. Engellenen müşteri listelemeye devam edebilir.
+- Guest için listeleme yoktur; yalnızca erişim bağlantısındaki ticket'ı görüntüler.
+- Founder ve Employee listesinde filtreler birlikte uygulanır: ticket ID (tam eşleşme), müşteri e-postası (kısmi; ticket açılışındaki ve müşterinin güncel adresi), konu (kısmi), durum, kategori, atanan çalışan veya atanmamış, oluşturulma tarihi aralığı.
+- E-posta ve konu araması büyük/küçük harf duyarsızdır. Konu aramasında Türkçe harf kuralları geçerlidir: `I` ile `ı`, `İ` ile `i` eşleşir; `I` ile `i`, `İ` ile `ı` eşleşmez (bu nedenle büyük `I` içeren "WIFI" gibi bir konu "wifi" aramasıyla bulunmaz). E-posta araması dil bağımsızdır (`I` ile `i` eşleşir). Mesaj içeriğinde arama yapılmaz.
+- Tarih aralığı saat dilimi içeren ISO-8601 değerleriyle verilir; başlangıç dahil, bitiş hariçtir.
+- Liste en yeni ticket'tan başlar; `CLOSED` ticket'lar da listede yer alır.
+
 ## 5. Ticket Assignment (Ticket Atama)
 
 ### 5.1 Otomatik Atama
