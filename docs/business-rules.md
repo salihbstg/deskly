@@ -31,14 +31,15 @@ Sistemde dört temel ticket durumu bulunur:
 
 ### 2.2 RESOLVED Durumu
 
-- `RESOLVED` durumunda müşteriye ticket'ı kapatma veya sürece devam etme seçenekleri sunulur.
-- Müşteri devam etmeyi seçerse ticket `OPEN` durumuna geçer.
-- Ticket yalnızca `RESOLVED` durumundayken kapatılabilir. Müşteri sorunun çözüldüğünü düşünüyorsa ticket'ı kapatabilir.
+- Müşteri (Customer veya Guest) `RESOLVED` ticket'ı manuel olarak kapatamaz. Sürece devam etmek isterse ticket'a mesaj gönderir.
+- Customer veya Guest mesajı ticket'ı aynı işlemde `OPEN` durumuna döndürür; çözülme ve otomatik kapanma zamanları temizlenir.
+- Employee mesajı `RESOLVED` durumunu ve otomatik kapanma zamanını değiştirmez.
+- Employee, `OPEN` ve `IN_PROGRESS` ticket'larını doğrudan `CLOSED` yapabilir; `RESOLVED` ticket'ı manuel olarak kapatamaz. `RESOLVED` ticket yalnızca otomatik kapanma süresi dolduğunda sistem tarafından (`SYSTEM` aktörüyle) kapatılır (bkz. 3.1).
 
 ### 2.3 CLOSED Durumu
 
 - `CLOSED` durumundaki ticket tamamlanmış kabul edilir.
-- 24 saat boyunca kullanıcı tarafından kapatılmayan ticket otomatik olarak `CLOSED` durumuna geçirilir.
+- `RESOLVED` ticket, şirketin otomatik kapanma süresi dolduğunda sistem tarafından `CLOSED` durumuna geçirilir (bkz. 3.1).
 - `CLOSED` ticket yeniden açılamaz ve veritabanından silinmez. Employee ve müşteri geçmiş ticket'ları görüntüleyebilir.
 - Kapatılan ticket üzerinden yeni mesaj gönderilemez.
 - Kapatılan ticket üzerinden yeni bir işlem gerçekleştirilemez.
@@ -47,7 +48,11 @@ Sistemde dört temel ticket durumu bulunur:
 
 ### 3.1 Müşteri Yanıt Süresi
 
-- Ticket 24 saat içinde kullanıcı tarafından kapatılmazsa otomatik olarak `CLOSED` durumuna geçirilir.
+- Ticket `RESOLVED` durumuna geçtiğinde otomatik kapanma süresi başlar. Süre şirket ayarıdır (`autoCloseHours`): varsayılan 24 saat, en az 1, en fazla 168 saat (7 gün). Ayarı Founder değiştirir.
+- Ayar değişikliği yalnızca bundan sonra `RESOLVED` olacak ticket'lara uygulanır; daha önce çözülmüş ticket'ların kapanma zamanı değişmez.
+- Süre dolduğunda ticket sistem tarafından `CLOSED` yapılır, durum geçmişine sistem kaydı yazılır ve müşteriye durum değişikliği e-postası gönderilir. Çözülme zamanı korunur.
+- Yalnızca aktif şirketlerin ticket'ları otomatik kapatılır.
+- Kontrol dakikada bir yapılır ve kapanma genellikle süre dolduktan sonraki ilk kontrolde gerçekleşir. Şirkette o anda başka bir işlem sürüyorsa, çok sayıda ticket'ın süresi aynı anda dolduysa veya sistem kesintisi yaşandıysa kapanma birkaç kontrol daha gecikebilir. Bu arada Customer veya Guest mesaj gönderirse ticket kapanmaz, `OPEN` durumuna döner. Kapanma tamamlandıktan sonra gönderilen mesaj reddedilir.
 
 ### 3.2 Şirket Yanıt Süresi
 
@@ -144,7 +149,7 @@ Sistemde dört temel ticket durumu bulunur:
 Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 
 - Şirket çalışanı ticket'a yeni yanıt gönderdiğinde.
-- Ticket durumunda değişiklik yapıldığında.
+- Ticket durumunda değişiklik yapıldığında (otomatik kapanma dahil).
 
 ### 8.2 Bildirim Kanalları
 
@@ -189,8 +194,7 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 - Kısıtlanan müşteri ilgili şirket üzerinden yeni destek talebi oluşturamaz.
 - Kısıtlama yalnızca işlemi gerçekleştiren şirket için geçerlidir.
 - Şirket, müşterinin kısıtlamasını kaldırabilir.
-- Müşteri kısıtlandığında ilgili şirkete ait mevcut aktif ticket'lar `CLOSED` durumuna geçirilir.
-- Kısıtlama nedeniyle kapanan ticket'lar, kısıtlama kaldırılsa bile yeniden açılamaz.
+- Müşteri kısıtlandığında ilgili şirketteki mevcut ticket'ları otomatik olarak kapatılmaz ve durumları değişmez. Kısıtlı müşteri bu ticket'ları görüntüleyebilir ancak mesaj gönderemez (dolayısıyla `RESOLVED` ticket'ı yeniden açamaz); çalışanlar ticket'ları olağan akışla yönetmeye devam eder ve `RESOLVED` olanlar süresi dolunca otomatik kapanır.
 - Bir şirket tarafından kısıtlanan müşteri diğer şirketlerle destek süreçlerine devam edebilir.
 
 ### 9.2 İtiraz Mekanizması

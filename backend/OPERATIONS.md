@@ -98,6 +98,30 @@ dosyalar sahipsiz görünür; eşiklerin altında kalan sayıdaysa **silinirler*
   uygulama saatiyle yazılıp veritabanı saatiyle okunur; sunucu saatleri
   eşitlenmiş (NTP) olmalıdır.
 
+## Otomatik ticket kapanma
+
+- `TICKET_AUTO_CLOSE_ENABLED=false` ile kapatılır; tanımsızsa açıktır. Testler
+  kapalı çalışır.
+- Her uygulama örneğinde 60 sn'de bir çalışır. Bir tur en fazla 50 şirketi
+  (süresi en uzun zamandır dolmuş olan önce) ve şirket başına en fazla 100
+  ticket'ı (süresi en eski olan önce) işler; kalanlar sonraki turlara kalır.
+- Gecikme bir dakikayla sınırlı **değildir**. Çok sayıda ticket'ın süresi aynı
+  anda dolduğunda, uygulama veya veritabanı kesintisinden sonra biriken
+  ticket'larda, şirket satırı kilitli olduğu için erteleme yaşandığında veya
+  şirketin işlemi tekrar tekrar hata verdiğinde kapanma birden fazla tura
+  uzayabilir. Ertelenen ve hatalı şirket sayısı tur özeti logunda görünür.
+- Her şirket ayrı transaction'dır: şirket satırı `FOR NO KEY UPDATE SKIP LOCKED`,
+  ardından ticket'lar `FOR UPDATE` ile kilitlenir (Company → Ticket). Şirket
+  satırı o anda kilitliyse (kullanıcı işlemi veya başka bir örnek) şirket sonraki
+  tura ertelenir; birden fazla örnek aynı ticket'ı iki kez kapatmaz.
+- Kapanış, `SYSTEM` durum geçmişi ve `STATUS_CHANGED` bildirimi birlikte
+  yazılır. Hata olursa yalnızca o şirketin işlemi geri alınır ve sonraki turda
+  yeniden denenir.
+- Süre veritabanı saatiyle karşılaştırılır.
+- Log: işlem olan turlarda tek satır özet (kapatılan ticket, ertelenen ve hatalı
+  şirket sayısı); hata satırında yalnızca şirket kimliği ve hata türü yazılır.
+- Uzun bir kesintiden sonraki ilk turlar çok sayıda durum e-postası üretebilir.
+
 ## Migration
 
 Migration'lar derlenmiş çıktıdan çalışır; `src/`, `ts-node` ve geliştirme

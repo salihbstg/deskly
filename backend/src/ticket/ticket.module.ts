@@ -17,6 +17,7 @@ import { TicketController } from './controllers/ticket.controller.js';
 import { TicketQueryService } from './services/ticket-query.service.js';
 import { TicketMessageService } from './services/ticket-message.service.js';
 import { TicketStatusService } from './services/ticket-status.service.js';
+import { TicketAutoCloseService } from './services/ticket-auto-close.service.js';
 import { ManualAssignmentService } from './services/manual-assignment.service.js';
 import { TicketCreationService } from './services/ticket-creation.service.js';
 import { TicketAssignmentModule } from './ticket-assignment.module.js';
@@ -57,6 +58,7 @@ import { Ticket } from './entities/ticket.entity.js';
     TicketQueryService,
     TicketMessageService,
     TicketStatusService,
+    TicketAutoCloseService,
     ManualAssignmentService,
     AttachmentService,
     AttachmentCleanupService,

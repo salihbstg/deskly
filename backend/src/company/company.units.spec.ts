@@ -32,6 +32,14 @@ describe('Company birimleri', () => {
     expect(await errors(UpdateCompanyDto, { customerAccessMode: 'X' })).toEqual(
       ['customerAccessMode'],
     );
+    for (const autoCloseHours of [0, -1, 169, 1.5, '24', null]) {
+      expect(await errors(UpdateCompanyDto, { autoCloseHours })).toEqual([
+        'autoCloseHours',
+      ]);
+    }
+    for (const autoCloseHours of [1, 168]) {
+      expect(await errors(UpdateCompanyDto, { autoCloseHours })).toEqual([]);
+    }
     expect(await errors(ListCompaniesQueryDto, { limit: '101' })).toEqual([
       'limit',
     ]);

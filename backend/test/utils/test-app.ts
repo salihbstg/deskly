@@ -23,6 +23,7 @@ export async function createTestApp(
     EMAIL_TRANSPORT: 'test',
     RESEND_API_KEY: '',
     OUTBOX_WORKER_ENABLED: 'false',
+    TICKET_AUTO_CLOSE_ENABLED: 'false',
     UPLOAD_TMP_DIR: tempDir,
     CLOUDINARY_CLOUD_NAME: 'test-cloud',
     CLOUDINARY_API_KEY: 'test-key',

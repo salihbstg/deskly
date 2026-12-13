@@ -172,7 +172,7 @@
 Müşterilere aşağıdaki olaylarda bildirim gönderilir:
 
 - Ticket'a şirket çalışanı tarafından yeni yanıt gönderildiğinde.
-- Ticket durumunda değişiklik yapıldığında.
+- Ticket durumunda değişiklik yapıldığında (otomatik kapanma dahil).
 
 ### 7.2 Bildirim Kanalları
 
@@ -204,11 +204,11 @@ Müşterilere aşağıdaki olaylarda bildirim gönderilir:
 ## 8. Ticket Yaşam Döngüsü ve Yanıt Takibi
 
 - Open erişim modelinde müşteri e-posta adresiyle ticket talebi oluşturur; e-postadaki onay etkinleştirildiğinde ticket açılır.
-- `RESOLVED` durumundaki müşteriye ticket'ı kapatma veya devam etme seçenekleri sunulur. Devam seçilirse ticket `OPEN` durumuna geçer.
-- Ticket yalnızca `RESOLVED` durumundayken kapatılabilir.
-- 24 saat boyunca kullanıcı tarafından kapatılmayan ticket otomatik olarak `CLOSED` olur.
+- Customer veya Guest `RESOLVED` ticket'ı manuel olarak kapatamaz. Ticket'a mesaj gönderirse ticket aynı işlemde `OPEN` durumuna döner ve otomatik kapanma iptal edilir. Employee mesajı durumu ve kapanma zamanını değiştirmez.
+- Employee, `OPEN` ve `IN_PROGRESS` ticket'larını doğrudan `CLOSED` yapabilir; `RESOLVED` ticket'ı manuel olarak kapatamaz. `RESOLVED` ticket yalnızca otomatik kapanma süresi dolduğunda sistem tarafından (`SYSTEM` aktörüyle) kapatılır.
+- `RESOLVED` ticket, şirketin otomatik kapanma süresi dolunca sistem tarafından `CLOSED` yapılır ve müşteriye durum e-postası gider. Süre şirket ayarıdır (`autoCloseHours`; varsayılan 24, en az 1, en fazla 168 saat) ve Founder tarafından değiştirilir; değişiklik yalnızca sonraki çözümlere uygulanır. Yalnızca aktif şirketlerin ticket'ları kapatılır. Kapanma dakikalık kontrollerle yapılır; yoğunluk, kilit nedeniyle erteleme veya kesinti sonrasında birkaç kontrol gecikebilir. Bu sırada gelen Customer veya Guest mesajı ticket'ı yeniden açar.
 - `CLOSED` ticket hiçbir koşulda yeniden açılmaz ve veritabanından silinmez. Employee ve müşteri geçmiş ticket'ları görüntüleyebilir.
-- Kısıtlanan müşterinin şirketteki aktif ticket'ları kapatılır; kısıtlama kalksa bile yeniden açılmaz.
+- Müşteri kısıtlandığında ilgili şirketteki mevcut ticket'ları otomatik olarak kapatılmaz ve durumları değişmez. Kısıtlı müşteri bu ticket'ları görüntüleyebilir ancak mesaj gönderemez (dolayısıyla `RESOLVED` ticket'ı yeniden açamaz); çalışanlar ticket'ları olağan akışla yönetmeye devam eder ve `RESOLVED` olanlar süresi dolunca otomatik kapanır.
 - Şirket 24 saat içinde yanıt vermezse platform yönetimine bildirim gider. Platform yönetimi şirketleri uyarabilir ve ortalama yanıt sürelerini görüntüleyebilir. Platformdan kaldırma otomatikleştirilmez.
 
 ## 9. Platform Yönetimi
