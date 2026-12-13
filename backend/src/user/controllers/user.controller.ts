@@ -43,6 +43,16 @@ export class UserController {
     return this.users.findAll(auth.companyId, query);
   }
 
+  /** ':id' route'undan önce tanımlanmalı. Founder ticket ataması yapmaz. */
+  @Get('assignable')
+  @Roles(UserRole.EMPLOYEE)
+  findAssignable(
+    @CurrentAuth() auth: AuthContext,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.users.findAssignable(auth.companyId, query);
+  }
+
   @Get(':id')
   findOne(
     @CurrentAuth() auth: AuthContext,

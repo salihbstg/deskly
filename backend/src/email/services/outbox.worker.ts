@@ -4,18 +4,23 @@ import { Interval } from '@nestjs/schedule';
 import { DataSource, In } from 'typeorm';
 import { Company } from '../../company/entities/company.entity.js';
 import { BlockedEmail } from '../../customer/entities/blocked-email.entity.js';
+import { Ticket } from '../../ticket/entities/ticket.entity.js';
+import { User } from '../../user/entities/user.entity.js';
+import { UserRole } from '../../user/enums/user-role.enum.js';
 import { EmailNotification } from '../entities/email-notification.entity.js';
 import { NotificationStatus } from '../enums/notification-status.enum.js';
 import { NotificationType } from '../enums/notification-type.enum.js';
 import { VerificationPurpose } from '../enums/verification-purpose.enum.js';
 import { MAIL_TRANSPORT, type MailTransport } from '../mail/mail-transport.js';
 import {
+  customerMessageEmail,
   loginEmail,
   newMessageEmail,
   statusChangedEmail,
   ticketAccessEmail,
   ticketAssignedEmail,
   ticketCreatedEmail,
+  ticketUnassignedEmail,
   ticketVerificationEmail,
 } from '../mail/templates.js';
 import { TOKEN_TTL_MS, TokenService } from './token.service.js';
@@ -61,6 +66,10 @@ const HANDLERS = {
   [NotificationType.TICKET_ASSIGNED]: {
     purpose: null,
     mail: ticketAssignedEmail,
+  },
+  [NotificationType.TICKET_UNASSIGNED]: {
+    purpose: null,
+    mail: ticketUnassignedEmail,
   },
 } as const;
 
@@ -119,18 +128,43 @@ export class OutboxWorker {
     });
   }
 
-  /** Kuyruğa alındıktan sonra değişen ve gönderimi engelleyen durumlar. */
-  private async cancellation({
-    companyId,
-    recipientEmail,
+  /**
+   * NEW_MESSAGE hem müşteriye hem atanan çalışana gider; alıcıdan ayırt edilir
+   * (ticket'ın requester_email'i açıldıktan sonra değişmez).
+   */
+  private async isStaffMessage({
     type,
-  }: EmailNotification): Promise<string | null> {
+    companyId,
+    ticketId,
+    recipientEmail,
+  }: EmailNotification): Promise<boolean> {
+    if (type !== NotificationType.NEW_MESSAGE) return false;
+    return !(await this.dataSource.manager.existsBy(Ticket, {
+      id: ticketId!,
+      companyId,
+      requesterEmail: recipientEmail,
+    }));
+  }
+
+  /** Kuyruğa alındıktan sonra değişen ve gönderimi engelleyen durumlar. */
+  private async cancellation(
+    notification: EmailNotification,
+    staffMessage: boolean,
+  ): Promise<string | null> {
+    const { companyId, recipientEmail, type } = notification;
     const { manager } = this.dataSource;
     const active = await manager.existsBy(Company, {
       id: companyId,
       isActive: true,
     });
     if (!active) return 'Gönderim iptal edildi: şirket pasif.';
+    if (
+      staffMessage ||
+      type === NotificationType.TICKET_ASSIGNED ||
+      type === NotificationType.TICKET_UNASSIGNED
+    ) {
+      return this.staleAssignment(notification);
+    }
     // Engelli adres mevcut ticket'ına erişebilir; yalnızca yeni ticket açamaz.
     const blocked =
       type === NotificationType.TICKET_VERIFICATION &&
@@ -139,6 +173,42 @@ export class OutboxWorker {
         email: recipientEmail,
       }));
     return blocked ? 'Gönderim iptal edildi: adres engelli.' : null;
+  }
+
+  /**
+   * Gönderimden hemen önceki son karar. Gönderim sırasında kilit tutulmaz
+   * (şirketin tüm yazmaları e-posta sağlayıcısını beklerdi); bundan sonra
+   * commit edilen bir devir, kendi "devredildi" bildirimiyle telafi edilir.
+   */
+  private async staleAssignment({
+    id,
+    companyId,
+    ticketId,
+    recipientEmail,
+    type,
+  }: EmailNotification): Promise<string | null> {
+    const { manager } = this.dataSource;
+    const employee = await manager.findOneBy(User, {
+      companyId,
+      email: recipientEmail,
+      role: UserRole.EMPLOYEE,
+      isActive: true,
+    });
+    if (!employee) return 'Gönderim iptal edildi: alıcı aktif çalışan değil.';
+    const holds = await manager.existsBy(Ticket, {
+      id: ticketId!,
+      companyId,
+      assigneeId: employee.id,
+    });
+    // En son: kayıt sahiplenildikten sonra atama transaction'ı iptal etmiş
+    // olabilir (ör. A → B → A → B'de eski "atandı" kaydı).
+    const pending = await manager.existsBy(EmailNotification, {
+      id,
+      status: NotificationStatus.PENDING,
+    });
+    // "Devredildi" dışındaki çalışan bildirimleri ticket'ı elinde tutana gider.
+    const current = holds === (type !== NotificationType.TICKET_UNASSIGNED);
+    return pending && current ? null : 'Gönderim iptal edildi: atama değişti.';
   }
 
   private async deliver(notification: EmailNotification): Promise<void> {
@@ -150,11 +220,16 @@ export class OutboxWorker {
       ticketId: notification.ticketId,
     };
     const repository = this.dataSource.getRepository(EmailNotification);
+    // İptal edilmiş kayıt sonradan diriltilmez.
+    const stillPending = {
+      id: notification.id,
+      status: NotificationStatus.PENDING,
+    };
 
     // İstek token süresinden eskiyse artık gönderilmez.
     const age = Date.now() - notification.createdAt.getTime();
     if (purpose && age > TOKEN_TTL_MS[purpose]) {
-      await repository.update(notification.id, {
+      await repository.update(stillPending, {
         status: NotificationStatus.FAILED,
         nextAttemptAt: null,
         lastError: 'İstek zaman aşımına uğradı.',
@@ -164,9 +239,10 @@ export class OutboxWorker {
 
     let raw: string | undefined;
     try {
-      const cancelled = await this.cancellation(notification);
+      const staffMessage = await this.isStaffMessage(notification);
+      const cancelled = await this.cancellation(notification, staffMessage);
       if (cancelled) {
-        await repository.update(notification.id, {
+        await repository.update(stillPending, {
           status: NotificationStatus.FAILED,
           nextAttemptAt: null,
           lastError: cancelled,
@@ -178,8 +254,11 @@ export class OutboxWorker {
       raw = token?.raw;
       const appUrl =
         this.config.get<string>('APP_URL') ?? 'http://localhost:3000';
+      const template = staffMessage ? customerMessageEmail : mail;
+      // Token taşıyan içerik her denemede değiştiği için anahtar verilmez.
       await this.transport.send(
-        mail(notification.recipientEmail, appUrl, raw ?? ''),
+        template(notification.recipientEmail, appUrl, raw ?? ''),
+        purpose ? undefined : notification.id,
       );
       await this.dataSource.transaction(async (manager) => {
         await manager.update(EmailNotification, notification.id, {
@@ -196,7 +275,7 @@ export class OutboxWorker {
       const message = (error as Error).message;
       const final = notification.attempts >= MAX_ATTEMPTS;
       const delay = BACKOFF_MINUTES[notification.attempts - 1] ?? 60;
-      await repository.update(notification.id, {
+      await repository.update(stillPending, {
         status: final ? NotificationStatus.FAILED : NotificationStatus.PENDING,
         nextAttemptAt: final ? null : new Date(Date.now() + delay * 60_000),
         lastError: (raw ? message.replaceAll(raw, '[token]') : message).slice(

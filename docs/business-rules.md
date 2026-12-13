@@ -53,7 +53,7 @@ Sistemde dört temel ticket durumu bulunur:
 
 - Şirketin müşteri mesajına 24 saat içinde yanıt vermemesi halinde platform yönetimine bildirim gönderilir.
 - Platform yönetimi şirketi uyarabilir ve şirketlerin ortalama yanıt süresini görüntüleyebilir. Şirketin platformdan kaldırılması otomatik bir kod kuralı değildir.
-- Şirket çalışanlarına yeni ticket veya mesaj geldiğinde e-posta bildirimi gönderilmez.
+- Yeni ticket için çalışanlara duyuru e-postası gönderilmez. Atanmış çalışana atama ve müşteri mesajı bildirimleri gönderilir (bkz. 8.3).
 
 ## 4. Şirket Bazlı Ticket Yönetimi
 
@@ -148,8 +148,18 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 
 ### 8.3 Şirket Çalışanı Bildirimleri
 
-- Yeni ticket oluşturulduğunda çalışanlara e-posta bildirimi gönderilmez.
-- Ticket ataması gerçekleştirildiğinde çalışanlara e-posta bildirimi gönderilmez.
+- Yeni ticket için tüm çalışanlara duyuru e-postası gönderilmez; yalnızca ticket'ın atandığı çalışan bilgilendirilir.
+- Müşteri (veya misafir) ticket'a mesaj gönderdiğinde atanmış çalışana e-posta bildirimi gönderilir. Ticket atanmamışsa bu e-posta gönderilmez. Çalışanın mesajında bildirim müşteriye gider (bkz. 8.1).
+- **Yeni atanan çalışana** "talep atandı" e-postası şu durumlarda gönderilir:
+  - Yeni ticket otomatik atandığında.
+  - Ticket manuel olarak ona devredildiğinde. Çalışan ticket'ı kendisi üstlenirse e-posta gönderilmez.
+  - Atanan çalışan pasifleştirildiği veya Founder yapıldığı için ticket otomatik devredildiğinde.
+  - Atanmamış bekleyen ticket ona dağıtıldığında.
+- **Eski atanan çalışana** "talep devredildi" e-postası yalnızca manuel devirde (başka bir çalışanın ticket'ı üstlenmesi dahil) ve hâlâ aktif Employee ise gönderilir. Pasifleştirme veya Founder yapılma nedeniyle otomatik devirde gönderilmez.
+- Ticket aynı çalışana tekrar atanırsa bildirim üretilmez.
+- Atama e-postaları müşteri bilgisi veya ticket içeriği taşımaz.
+- Müşteri mesajı bildirimi gönderilmeden ticket devredilirse veya çalışan pasifleşirse, eski çalışana gönderilmez. Yeni atanan çalışana bu mesaj için ayrıca e-posta gitmez; yukarıdaki atama bildirimi kuralları geçerlidir.
+- Henüz gönderilmemiş ve geçerliliğini yitirmiş atama bildirimleri iptal edilir. Gönderimi başlamış bir e-posta geri alınamaz; teslim sırası garanti edilmez ve nadiren aynı e-posta iki kez ulaşabilir. Güncel atama için Deskly paneli esas alınır.
 - Çalışanlar Deskly panelini düzenli olarak kontrol eder.
 
 ### 8.4 Bildirim Geçmişi

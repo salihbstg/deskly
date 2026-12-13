@@ -34,6 +34,13 @@ describe('Migration zinciri (PostgreSQL)', () => {
         `SELECT 1 FROM pg_constraint WHERE conname='uq_ticket_attachments_storage_key'`,
       );
     expect(await storageKeyUnique()).toHaveLength(1);
+    // TICKET_UNASSIGNED migration'ı zincirin sonundadır.
+    await db.undoLastMigration();
+    const [{ types }] = await db.query(
+      'SELECT enum_range(NULL::notification_type_enum)::text AS types',
+    );
+    expect(types).toContain('TICKET_ASSIGNED');
+    expect(types).not.toContain('TICKET_UNASSIGNED');
     await db.undoLastMigration();
     expect(await storageKeyUnique()).toHaveLength(0);
     await db.undoLastMigration();

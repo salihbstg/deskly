@@ -68,8 +68,24 @@ export const ticketAssignedEmail = (to: string) =>
     'Size yeni bir destek talebi atandı.',
   );
 
+export const ticketUnassignedEmail = (to: string) =>
+  plain(
+    to,
+    'Deskly: talep devredildi',
+    'Size atanmış bir destek talebi başka bir çalışana devredildi.',
+  );
+
+/** Müşteriye: çalışan yanıt yazdığında. */
 export const newMessageEmail = (to: string) =>
   plain(to, 'Deskly: yeni mesaj', 'Destek talebinize yeni bir mesaj eklendi.');
+
+/** Atanan çalışana: müşteri mesaj yazdığında. */
+export const customerMessageEmail = (to: string) =>
+  plain(
+    to,
+    'Deskly: yeni müşteri mesajı',
+    'Size atanmış bir destek talebine müşteriden yeni bir mesaj geldi.',
+  );
 
 export const statusChangedEmail = (to: string) =>
   plain(

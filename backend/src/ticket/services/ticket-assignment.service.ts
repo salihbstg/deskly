@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { EntityManager, IsNull, Not } from 'typeorm';
 import { Company } from '../../company/entities/company.entity.js';
+import { NotificationType } from '../../email/enums/notification-type.enum.js';
+import { NotificationService } from '../../email/services/notification.service.js';
 import { User } from '../../user/entities/user.entity.js';
 import { UserRole } from '../../user/enums/user-role.enum.js';
 import { TicketAssignmentHistory } from '../entities/ticket-assignment-history.entity.js';
@@ -15,6 +17,8 @@ import { TicketStatus } from '../enums/ticket-status.enum.js';
  */
 @Injectable()
 export class TicketAssignmentService {
+  constructor(private readonly notifications: NotificationService) {}
+
   async lockCompany(manager: EntityManager, companyId: string): Promise<void> {
     await manager.findOne(Company, {
       where: { id: companyId },
@@ -67,13 +71,17 @@ export class TicketAssignmentService {
     }
   }
 
-  /** Dönüşüm sırasını etkilemez: lastAssignedAt güncellenmez. */
+  /**
+   * Dönüşüm sırasını etkilemez: lastAssignedAt güncellenmez. Kendine atayana
+   * "atandı" e-postası gitmez; eski atanan hâlâ aktif Employee ise bilgilenir.
+   */
   async assignManually(
     manager: EntityManager,
     { id, companyId, assigneeId }: Ticket,
-    employeeId: string,
+    employee: User,
     actorId: string,
   ): Promise<void> {
+    const employeeId = employee.id;
     await manager.update(Ticket, { id, companyId }, { assigneeId: employeeId });
     await manager.insert(TicketAssignmentHistory, {
       companyId,
@@ -84,6 +92,35 @@ export class TicketAssignmentService {
       reason: AssignmentReason.MANUAL,
       assignedByUserId: actorId,
     });
+
+    const scope = { companyId, ticketId: id };
+    await this.notifications.cancelStaleAssignments(
+      manager,
+      scope,
+      employee.email,
+    );
+    if (employeeId !== actorId) {
+      await this.notifications.enqueue(manager, {
+        ...scope,
+        type: NotificationType.TICKET_ASSIGNED,
+        recipientEmail: employee.email,
+      });
+    }
+    const previous = assigneeId
+      ? await manager.findOneBy(User, {
+          id: assigneeId,
+          companyId,
+          role: UserRole.EMPLOYEE,
+          isActive: true,
+        })
+      : null;
+    if (previous) {
+      await this.notifications.enqueue(manager, {
+        ...scope,
+        type: NotificationType.TICKET_UNASSIGNED,
+        recipientEmail: previous.email,
+      });
+    }
   }
 
   private open(
@@ -132,6 +169,21 @@ export class TicketAssignmentService {
       method: AssignmentMethod.AUTO,
       reason,
     });
+    const scope = { companyId, ticketId: id };
+    await this.notifications.cancelStaleAssignments(
+      manager,
+      scope,
+      employee?.email ?? null,
+    );
+    // Yeni ticket bildirimini oluşturma akışı yazar. Eski atanan pasif veya
+    // Founder olduğu için otomatik devirde ona e-posta gitmez.
+    if (employee && reason !== AssignmentReason.NEW_TICKET) {
+      await this.notifications.enqueue(manager, {
+        ...scope,
+        type: NotificationType.TICKET_ASSIGNED,
+        recipientEmail: employee.email,
+      });
+    }
     if (employee) {
       // now() transaction boyunca sabit kaldığı için sırayı bozardı.
       await manager.update(

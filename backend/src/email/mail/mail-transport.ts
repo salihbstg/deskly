@@ -9,7 +9,8 @@ export interface MailMessage {
 }
 
 export interface MailTransport {
-  send(message: MailMessage): Promise<void>;
+  /** Aynı anahtarla yinelenen gönderimi sağlayıcı bir kez teslim eder. */
+  send(message: MailMessage, idempotencyKey?: string): Promise<void>;
 }
 
 export const MAIL_TRANSPORT = Symbol('MAIL_TRANSPORT');
@@ -20,11 +21,11 @@ export class ResendTransport implements MailTransport {
     private readonly from: string,
   ) {}
 
-  async send(message: MailMessage): Promise<void> {
-    const { error } = await this.client.emails.send({
-      from: this.from,
-      ...message,
-    });
+  async send(message: MailMessage, idempotencyKey?: string): Promise<void> {
+    const payload = { from: this.from, ...message };
+    const { error } = idempotencyKey
+      ? await this.client.emails.send(payload, { idempotencyKey })
+      : await this.client.emails.send(payload);
     if (error) throw new Error(`Resend: ${error.name}: ${error.message}`);
   }
 }

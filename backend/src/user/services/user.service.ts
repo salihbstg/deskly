@@ -48,6 +48,24 @@ export class UserService {
     }).catch(conflictOnDuplicate(DUPLICATE));
   }
 
+  /** Atama hedefleri: aktif Employee'ler, yalnızca kimlik ve ad. */
+  async findAssignable(companyId: string, query: PaginationQueryDto) {
+    const [users, total] = await this.dataSource
+      .getRepository(User)
+      .findAndCount({
+        select: { id: true, fullName: true },
+        where: { companyId, role: UserRole.EMPLOYEE, isActive: true },
+        order: { fullName: 'ASC', id: 'ASC' },
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      });
+    return paginate(
+      users.map(({ id, fullName }) => ({ id, fullName })),
+      total,
+      query,
+    );
+  }
+
   async findAll(companyId: string, query: PaginationQueryDto) {
     const [users, total] = await this.dataSource
       .getRepository(User)

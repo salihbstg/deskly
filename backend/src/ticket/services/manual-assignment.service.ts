@@ -5,8 +5,6 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ErrorCode } from '../../common/errors/error-code.js';
-import { NotificationType } from '../../email/enums/notification-type.enum.js';
-import { NotificationService } from '../../email/services/notification.service.js';
 import { staffTransaction } from '../../security/staff-transaction.js';
 import { User } from '../../user/entities/user.entity.js';
 import { UserRole } from '../../user/enums/user-role.enum.js';
@@ -19,7 +17,6 @@ export class ManualAssignmentService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly assignments: TicketAssignmentService,
-    private readonly notifications: NotificationService,
   ) {}
 
   /**
@@ -71,15 +68,9 @@ export class ManualAssignmentService {
           await this.assignments.assignManually(
             manager,
             ticket,
-            employee.id,
+            employee,
             actorId,
           );
-          await this.notifications.enqueue(manager, {
-            companyId,
-            ticketId: ticket.id,
-            type: NotificationType.TICKET_ASSIGNED,
-            recipientEmail: employee.email,
-          });
           current = await manager.findOneByOrFail(Ticket, where);
         }
         return {

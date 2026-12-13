@@ -46,6 +46,11 @@ describe('Email birimleri', () => {
     const transport = new ResendTransport({ emails: { send } } as never, 'f');
     await transport.send(message);
     expect(send).toHaveBeenCalledWith({ from: 'f', ...message });
+    await transport.send(message, 'k1');
+    expect(send).toHaveBeenLastCalledWith(
+      { from: 'f', ...message },
+      { idempotencyKey: 'k1' },
+    );
     send.mockResolvedValue({ error: { name: 'x', message: 'y' } });
     await expect(transport.send(message)).rejects.toThrow('Resend: x: y');
   });

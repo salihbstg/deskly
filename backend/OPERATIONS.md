@@ -66,10 +66,71 @@ dosyalar sahipsiz görünür; eşiklerin altında kalan sayıdaysa **silinirler*
 
 - Teslim **en az bir kez**dir: sağlayıcıya gönderimden sonra, durum yazılmadan
   önce süreç çökerse veya gönderim 60 sn'lik kiralamayı aşarsa e-posta iki kez
-  gidebilir.
+  gidebilir. Token taşımayan e-postalarda outbox kaydının kimliği Resend
+  idempotency anahtarı olarak gönderilir (sağlayıcı 24 saat saklar); token
+  taşıyanlarda anahtar yoktur.
+- Ticket ataması değişince bekleyen eski atama bildirimleri aynı transaction'da
+  iptal edilir; gönderimden hemen önce alıcının hâlâ geçerli olduğu yeniden
+  denetlenir. Gönderim başladıktan sonraki devir geri alınamaz; eski atanana
+  "devredildi" e-postası ardından gider.
+- Çalışana giden "yeni müşteri mesajı" bildirimi de gönderimden hemen önce aynı
+  denetimden geçer: alıcı artık ticket'ın aktif atananı değilse iptal edilir.
+  Müşteriye giden yanıt bildirimi atamadan etkilenmez.
 - Gönderimden hemen önce pasif şirket (tüm türler) ve engelli adres (yalnızca
   ticket doğrulaması) kontrol edilir; iptal edilen kayıt `FAILED` olur ve şirket
   yeniden etkinleşse de gönderilmez.
+- **Yeni sürümden önce** `1797170000000-AddTicketUnassignedNotification`
+  migration'ı uygulanmalıdır. Uygulanmazsa (test veritabanında doğrulandı):
+  - `500` döner: aktif Employee varken ticket açma, manuel devir/üstlenme,
+    açık ticket'ı devralınacak Employee'yi pasifleştirme veya Founder yapma,
+    ticket beklerken yeni Employee ekleme.
+  - Outbox turu tümden başarısız olur: giriş bağlantıları dahil **hiçbir
+    e-posta gitmez** (istek yine `202` döner, kayıtlar `PENDING` bekler).
+  - Çalışmaya devam eder: aktif Employee yokken ticket açma, durum değiştirme,
+    mesaj yazma, atanabilir listesi.
+- Bu migration enum'u yeniden kurar: `email_notifications` tablosu yeniden
+  yazılır ve süre boyunca `ACCESS EXCLUSIVE` kilitlenir (okuma da bekler). Hata
+  olursa tümüyle geri alınır. Geri alma (`down`) `TICKET_UNASSIGNED`
+  kayıtlarını **siler**. Bu sırada bildirim yazan iş istekleri bekler ve şirket
+  satırı kilidini tutar; commit sonrası devam eder.
+- Birden fazla uygulama kopyası çalışırsa e-posta sırası garanti edilmez: eski
+  "atandı" e-postası "devredildi"den sonra ulaşabilir. Kiralama süresi
+  uygulama saatiyle yazılıp veritabanı saatiyle okunur; sunucu saatleri
+  eşitlenmiş (NTP) olmalıdır.
+
+## Migration
+
+Migration'lar derlenmiş çıktıdan çalışır; `src/`, `ts-node` ve geliştirme
+bağımlılıkları gerekmez. `backend/` klasöründe, `npm run build` sonrasında:
+
+```bash
+npm run migration:show:prod
+PGOPTIONS="-c lock_timeout=5s" npm run migration:run:prod
+```
+
+- Komutlar `DATABASE_URL` neyi gösteriyorsa ona uygulanır.
+- Repoda Docker veya CI yapılandırması yok. Dağıtım hattı kurulurken migration,
+  uygulama açılışında değil, yeni sürümden önce **tek seferlik ayrı bir adım**
+  olmalıdır.
+- `lock_timeout` hatası alırsanız hiçbir şey uygulanmamıştır; yoğunluk azken
+  tekrar deneyin. Bu sınır kilit beklemesini keser, migration süresini kesmez.
+
+### `1797170000000` için sıra
+
+1. Yedek alın. `email_notifications` boyutunu ve boş diski kontrol edin
+   (yeniden yazım tablonun ve index'lerinin ikinci bir kopyasını oluşturur).
+2. `migration:show:prod` ile bekleyen migration'ları görün; birden fazlaysa hepsi
+   tek transaction'da çalışır.
+3. Uzun süren transaction olmadığından emin olun: migration onu beklerken
+   tabloya gelen sonraki tüm okuma ve yazmalar da sıraya girer.
+4. Yeni sürümü derleyin ve eski sürüm çalışırken `migration:run:prod` çalıştırın.
+5. Yeni sürümü yayınlayın; eski kopyaları kısa sürede kapatın (eski sürüm
+   "devredildi" kayıtlarını işlemez, eski atama bildirimlerini iptal etmez).
+6. Sorun olursa önce yalnızca uygulamayı geri alın; `down` kayıt sildiği için
+   gerekmedikçe çalıştırmayın.
+
+Yerel ölçüm (sentetik veri, üretim değil): 100 bin satır (17 MB) ≈ 0,8 sn,
+300 bin satır (48 MB) ≈ 1,6 sn. Daha büyük tabloda ölçülmedi.
 
 ## Telemetri
 

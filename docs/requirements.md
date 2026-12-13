@@ -87,8 +87,9 @@
 
 ## 4. Employee Notification Management
 
-- Yeni ticket oluşturulduğunda çalışanlara e-posta bildirimi gönderilmez.
-- Ticket ataması gerçekleştirildiğinde çalışanlara ayrıca bildirim gönderilmez.
+- Yeni ticket için tüm çalışanlara duyuru e-postası gönderilmez.
+- Atama ve devirde ilgili çalışanlara e-posta gönderilir; koşullar 7.3'te tanımlıdır.
+- Müşteri (veya misafir) ticket'a mesaj gönderdiğinde atanmış çalışana e-posta bildirimi gönderilir.
 - Çalışanlar gün içerisinde Deskly panelini düzenli olarak kontrol eder.
 - Ticket takibi çalışanların günlük iş sorumluluklarından biridir.
 
@@ -114,6 +115,7 @@
 ### 5.3 E-posta Bildirimleri
 
 - Şirket çalışanı ticket'a yanıt verdiğinde müşteriye e-posta bildirimi gönderilir.
+- Müşteri (veya misafir) ticket'a mesaj gönderdiğinde atanmış çalışana e-posta bildirimi gönderilir.
 - E-posta bildirimi müşteriyi yeni yanıt hakkında bilgilendirir.
 - Müşteri yeni yanıtı görüntülemek için ilgili ticket'a erişebilir.
 
@@ -174,8 +176,14 @@ Müşterilere aşağıdaki olaylarda bildirim gönderilir:
 
 ### 7.3 Şirket Çalışanı Bildirimleri
 
-- Şirket çalışanlarına yeni ticket oluşturulduğunda bildirim gönderilmez.
-- Ticket ataması gerçekleştirildiğinde e-posta bildirimi gönderilmez.
+- Yeni ticket için tüm çalışanlara duyuru e-postası gönderilmez; yalnızca atanan çalışan bilgilendirilir.
+- Yeni atanan çalışana "talep atandı" e-postası gönderilir: yeni ticket'ın otomatik ataması, manuel devir, pasifleştirme veya Founder yapılma nedeniyle otomatik devir ve bekleyen ticket dağıtımı. Kendi üstlenen çalışana gönderilmez.
+- Eski atanan çalışana "talep devredildi" e-postası yalnızca manuel devirde ve hâlâ aktif Employee ise gönderilir.
+- Müşteri (veya misafir) ticket'a mesaj gönderdiğinde atanmış çalışana e-posta bildirimi gönderilir; ticket atanmamışsa gönderilmez.
+- Aynı çalışana tekrar atama bildirim üretmez.
+- Atama e-postaları müşteri bilgisi veya ticket içeriği taşımaz.
+- Müşteri mesajı bildirimi gönderilmeden ticket devredilirse veya çalışan pasifleşirse eski çalışana gönderilmez; yeni atanana bu mesaj için ayrıca e-posta gitmez.
+- Gönderilmemiş geçersiz atama bildirimleri iptal edilir; gönderimi başlamış e-posta geri alınamaz ve teslim sırası garanti edilmez.
 - Çalışanlar destek panelini düzenli olarak kontrol eder.
 
 ### 7.4 Bildirim Geçmişi
