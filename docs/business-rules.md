@@ -1,0 +1,210 @@
+# Deskly – Business Rules
+
+## 1. Ticket Oluşturma ve Aktif Ticket Kısıtlaması
+
+- Bir müşteri, aynı şirketle ilişkili aktif bir ticket'a sahipken aynı şirkete yeni bir ticket oluşturamaz.
+- Bu kısıtlama şirket bazında uygulanır.
+- Bir müşteri, A şirketinde aktif ticket sahibi olsa bile B şirketine yeni bir ticket oluşturabilir.
+- Müşterinin farklı şirketlerde eş zamanlı aktif ticket sahibi olmasında herhangi bir kısıtlama yoktur.
+- Her ticket yalnızca bir şirkete ve bir müşteriye bağlıdır.
+- Ticket oluşturulurken ilgili şirketin kategorilerinden biri seçilmelidir.
+- Yeni oluşturulan ticket varsayılan olarak `OPEN` durumunda başlar. Open erişim modelinde ticket, e-posta ile gönderilen onay bağlantısı etkinleştirildikten sonra açılır.
+
+## 2. Ticket Durumları ve Yaşam Döngüsü
+
+Sistemde dört temel ticket durumu bulunur:
+
+| Status | Açıklama |
+|---|---|
+| OPEN | Ticket oluşturuldu. Henüz işleme alınmadı. |
+| IN_PROGRESS | Şirket ticket üzerinde çalışıyor. |
+| RESOLVED | Şirket tarafından çözüme ulaştırıldığı bildirildi. |
+| CLOSED | Ticket tamamen kapatıldı. |
+
+### 2.1 Durum Geçişleri
+
+- Yeni oluşturulan ticket `OPEN` durumunda başlar.
+- Şirket çalışanı `OPEN` durumundaki ticket'ı `IN_PROGRESS` durumuna geçirebilir.
+- Şirket çalışanı `IN_PROGRESS` durumundaki ticket'ı `RESOLVED` durumuna geçirebilir.
+- Şirketin ticket'ı `RESOLVED` olarak işaretlemesi, hizmetin gerçekten yerine getirildiğinin Deskly tarafından doğrulandığı anlamına gelmez.
+- Deskly, şirketin sunduğu hizmetin gerçekleştirilip gerçekleştirilmediğinden sorumlu değildir.
+
+### 2.2 RESOLVED Durumu
+
+- `RESOLVED` durumunda müşteriye ticket'ı kapatma veya sürece devam etme seçenekleri sunulur.
+- Müşteri devam etmeyi seçerse ticket `OPEN` durumuna geçer.
+- Ticket yalnızca `RESOLVED` durumundayken kapatılabilir. Müşteri sorunun çözüldüğünü düşünüyorsa ticket'ı kapatabilir.
+
+### 2.3 CLOSED Durumu
+
+- `CLOSED` durumundaki ticket tamamlanmış kabul edilir.
+- 24 saat boyunca kullanıcı tarafından kapatılmayan ticket otomatik olarak `CLOSED` durumuna geçirilir.
+- `CLOSED` ticket yeniden açılamaz ve veritabanından silinmez. Employee ve müşteri geçmiş ticket'ları görüntüleyebilir.
+- Kapatılan ticket üzerinden yeni mesaj gönderilemez.
+- Kapatılan ticket üzerinden yeni bir işlem gerçekleştirilemez.
+
+## 3. Otomatik Ticket Sonlandırma ve Yanıt Süreleri
+
+### 3.1 Müşteri Yanıt Süresi
+
+- Ticket 24 saat içinde kullanıcı tarafından kapatılmazsa otomatik olarak `CLOSED` durumuna geçirilir.
+
+### 3.2 Şirket Yanıt Süresi
+
+- Şirketin müşteri mesajına 24 saat içinde yanıt vermemesi halinde platform yönetimine bildirim gönderilir.
+- Platform yönetimi şirketi uyarabilir ve şirketlerin ortalama yanıt süresini görüntüleyebilir. Şirketin platformdan kaldırılması otomatik bir kod kuralı değildir.
+- Şirket çalışanlarına yeni ticket veya mesaj geldiğinde e-posta bildirimi gönderilmez.
+
+## 4. Şirket Bazlı Ticket Yönetimi
+
+- Her ticket yalnızca bir şirkete bağlıdır.
+- Ticket oluşturulurken ilgili şirket belirlenir.
+- Bir müşterinin farklı şirketlerle açtığı ticket'lar birbirinden bağımsız yönetilir.
+- Bir şirket yalnızca kendi bünyesindeki ticket'ları görüntüleyebilir ve yönetebilir.
+- Şirketler başka şirketlerin müşterilerine ve ticket kayıtlarına erişemez.
+
+## 5. Ticket Assignment (Ticket Atama)
+
+### 5.1 Otomatik Atama
+
+- Yeni oluşturulan ticket'lar şirket çalışanlarına otomatik olarak atanır.
+- Otomatik atama Round-Robin algoritmasıyla gerçekleştirilir.
+- Her şirket için bağımsız bir atama index'i tutulur.
+- Her yeni ticket oluşturulduğunda index bir sonraki çalışana ilerler.
+- Atama işlemi çalışanların mevcut ticket sayılarını dikkate almaz.
+- Ticket sayısı fazla veya az olan çalışanlar atama sırasını etkilemez.
+- Founder otomatik atama havuzuna dahil edilmez.
+- Atama sırasında teknik sorun yaşanırsa çalışanlar ticket'ları kendi aralarında manuel olarak devredebilir. Eş zamanlı atamalara karşı ek koruma şu an için öngörülmemektedir.
+- Çalışan ayrıldığında ticket'ları kalan çalışanlara index yöntemiyle dağıtılır ve ardından çalışan hesabı kapatılır. Atanabilecek çalışan yoksa şirket müşterilere gösterilmez.
+
+### 5.2 Manuel Ticket Devri
+
+- Çalışanlar kendilerine atanmış ticket'ları başka çalışanlara devredebilir.
+- Devir işlemi aynı şirkete bağlı çalışanlar arasında gerçekleştirilir.
+- Manuel devir işlemi otomatik atama index'ini değiştirmez.
+
+### 5.3 Atama Geçmişi
+
+- Otomatik ve manuel atama işlemleri kayıt altında tutulur.
+- Atama işlemini gerçekleştiren kişinin bilgisi saklanır.
+- Önceki ve yeni atanan çalışanın bilgileri saklanır.
+- Atama tarihi kayıt altında tutulur.
+- Founder şirketine ait ticket'ların atama geçmişini görüntüleyebilir.
+
+## 6. Ticket Conversation (Mesajlaşma)
+
+### 6.1 Mesajlaşma
+
+- Müşteri ve şirket çalışanları ticket üzerinden mesajlaşabilir.
+- Mesajlaşma gerçek zamanlı (real-time) çalışmaz.
+- Kullanıcılar ticket detay sayfasından mesajları kontrol edebilir.
+- Mesajlar kronolojik sırayla görüntülenir.
+- Çalışanların adları müşterilere gösterilmez; yanıt gönderen, şirket adı ve `Agent` ifadesiyle gösterilir (ör. `Destroy Agent`).
+- Her mesajın göndericisi ve gönderim tarihi kayıt altında tutulur.
+
+### 6.2 Mesaj Düzenleme ve Silme
+
+- Müşteriler gönderdikleri mesajları düzenleyemez veya silemez.
+- Şirket çalışanları kendi gönderdikleri mesajları düzenleyebilir veya silebilir.
+- Mesaj değişiklikleri denetlenebilir olması amacıyla kayıt altında tutulur.
+- Şirket çalışanlarının müşterilere yönelik iletişiminde kurumsal dil kullanması beklenir.
+
+### 6.3 Kapalı Ticket Mesajlaşması
+
+- `CLOSED` durumundaki ticket üzerinden yeni mesaj gönderilemez.
+- Müşteri ve şirket çalışanları kapatılmış ticket üzerinden mesajlaşamaz.
+
+## 7. Attachment Management (Dosya Yönetimi)
+
+- Müşteriler ve şirket çalışanları mesajlarına dosya ve görsel ekleyebilir.
+- Bir mesaja en fazla 3 dosya eklenebilir.
+- Her dosyanın maksimum boyutu 20 MB olabilir.
+- Bir mesajın toplam ek boyutu en fazla 60 MB olabilir.
+- PNG, JPEG, PDF, TXT ve diğer yaygın dosya formatları desteklenir.
+- Yüklenen dosyaların türü ve boyutu kontrol edilir.
+- Dosyalar harici depolama servisinde tutulur ve erişim bağlantısı kaydedilir. Dosya yaşam döngüsü harici servisin koşullarına bağlıdır.
+- Açık ticket'a ait veriler ve dosya bağlantıları ticket açık kaldığı sürece saklanır. Performans açısından sorun yaratmadığı sürece dosya bağlantıları korunabilir.
+- Dosya bağlantısı bozuk veya erişilemez durumdaysa dosyanın silindiği kullanıcıya belirtilebilir.
+- Dosya erişimi yetkilendirme kurallarına tabidir.
+- Farklı şirketlerin dosyalarına yetkisiz erişim engellenir.
+- Her dosya ilgili mesajla ilişkilendirilir.
+- Dosya adı, boyutu, formatı ve yüklenme tarihi kayıt altında tutulur.
+
+## 8. Notification Management (Bildirim Yönetimi)
+
+### 8.1 Müşteri Bildirimleri
+
+Müşterilere aşağıdaki durumlarda bildirim gönderilir:
+
+- Şirket çalışanı ticket'a yeni yanıt gönderdiğinde.
+- Ticket durumunda değişiklik yapıldığında.
+
+### 8.2 Bildirim Kanalları
+
+- Uygulama içi bildirim gönderilir.
+- Müşterinin kayıtlı e-posta adresine e-posta gönderilir.
+- Bildirimler ilgili ticket ile ilişkilendirilir.
+- Bildirimlerde ilgili ticket'a erişim bağlantısı bulunur.
+
+### 8.3 Şirket Çalışanı Bildirimleri
+
+- Yeni ticket oluşturulduğunda çalışanlara e-posta bildirimi gönderilmez.
+- Ticket ataması gerçekleştirildiğinde çalışanlara e-posta bildirimi gönderilmez.
+- Çalışanlar Deskly panelini düzenli olarak kontrol eder.
+
+### 8.4 Bildirim Geçmişi
+
+- Gönderilen bildirimler kayıt altında tutulur.
+- Bildirimin türü, alıcısı ve oluşturulma tarihi saklanır.
+- E-posta gönderim durumu takip edilir.
+- E-posta gönderimi başarısız olursa yeniden gönderim denenir.
+- Ticket yanıtı ve durum değişikliklerinde müşteriye e-posta gönderilir. Durum e-postaları; incelemeye alınma, yanıt verilme ve çözülme gibi aşamaları açıklayabilir.
+
+## 9. Customer Restriction & Appeal (Müşteri Kısıtlama ve İtiraz)
+
+### 9.1 Müşteri Kısıtlama
+
+- Şirketler kendi müşterilerini destek sistemine erişim açısından kısıtlayabilir.
+- Kısıtlama sırasında açıklama veya gerekçe belirtilmesi zorunludur.
+- Kısıtlama gerekçesi kayıt altında tutulur.
+- Kısıtlama kararı şirketin sorumluluğundadır.
+- Şirket, kötüye kullanım veya sistemin suistimal edilmesi durumunda müşteriyi kısıtlayabilir.
+- Kısıtlanan müşteri ilgili şirket üzerinden yeni destek talebi oluşturamaz.
+- Kısıtlama yalnızca işlemi gerçekleştiren şirket için geçerlidir.
+- Şirket, müşterinin kısıtlamasını kaldırabilir.
+- Müşteri kısıtlandığında ilgili şirkete ait mevcut aktif ticket'lar `CLOSED` durumuna geçirilir.
+- Kısıtlama nedeniyle kapanan ticket'lar, kısıtlama kaldırılsa bile yeniden açılamaz.
+- Bir şirket tarafından kısıtlanan müşteri diğer şirketlerle destek süreçlerine devam edebilir.
+
+### 9.2 İtiraz Mekanizması
+
+- Müşteri, kendisine uygulanan kısıtlamaya itiraz edebilir.
+- İtirazlar Deskly platform yönetimine iletilir.
+- İtirazda kısıtlamaya neden olan ticket incelenir.
+- İnceleme yalnızca ilgili şirket ve müşteri arasındaki olay üzerinden gerçekleştirilir.
+- İnceleme sonucunda müşteriye e-posta yoluyla geri dönüş yapılır.
+- Kural ihlali tespit edilirse kısıtlama kaldırılmaz. İhlal yoksa şirketten kısıtlamayı kaldırması istenir; kısıtlama kararı ve kaldırma işlemi şirket yetkisindedir.
+- Kısıtlama ve itiraz geçmişi kayıt altında tutulur.
+
+## 10. Category Management (Kategori Yönetimi)
+
+- Her şirket kendi destek kategorilerini oluşturabilir.
+- Şirketler kendi kategorilerini düzenleyebilir ve silebilir.
+- Kategoriler yalnızca oluşturuldukları şirkete aittir.
+- Her ticket yalnızca bir kategoriye bağlı olabilir.
+- Ticket oluşturulurken kategori seçimi zorunludur.
+- Henüz kategori oluşturmamış şirketler için sistem tarafından `Diğer` seçeneği sunulur.
+- `Diğer` kategorisi her şirkette sabittir ve silinemez.
+- Bir kategori silinirken şirket, silinen kategorinin yerine kullanılacak kategoriyi belirler.
+- Şirket en az bir kategori oluşturduğunda kendi kategorileri seçenek olarak sunulur.
+- Silinen kategoriler yeni ticket oluşturma seçeneklerinde gösterilmez.
+
+## 11. Genel İlkeler
+
+- Ticket yönetimi şirket bazında gerçekleştirilir.
+- Şirketler yalnızca kendi müşterilerinin destek taleplerini yönetebilir.
+- Müşteriler farklı şirketlerle bağımsız destek süreçleri yürütebilir.
+- Ticket durum değişiklikleri kayıt altında tutulur.
+- Otomatik gerçekleştirilen işlemler sistem tarafından kayıt altına alınır.
+- Müşteri kısıtlamaları ve itiraz süreçleri denetlenebilir olmalıdır.
+- Ticket atamaları ve devir işlemleri geçmişe dönük incelenebilir olmalıdır.

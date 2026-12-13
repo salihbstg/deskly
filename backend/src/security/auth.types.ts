@@ -1,0 +1,23 @@
+import { UserRole } from '../user/enums/user-role.enum.js';
+
+export type AuthContext =
+  | { type: 'staff'; id: string; companyId: string; role: UserRole }
+  | { type: 'customer'; id: string; companyId: string }
+  // Misafirin hesabı yoktur; id, erişebildiği tek ticket'tır.
+  | { type: 'guest'; id: string; companyId: string; ticketId: string };
+
+export type RequesterContext = Exclude<AuthContext, { type: 'staff' }>;
+
+/** Hesap (personel veya müşteri) oturumu. */
+export interface JwtPayload {
+  sub: string;
+  companyId: string;
+  type: 'staff' | 'customer';
+}
+
+export interface GuestJwtPayload {
+  sub: string;
+  companyId: string;
+  type: 'guest';
+  ticketId: string;
+}

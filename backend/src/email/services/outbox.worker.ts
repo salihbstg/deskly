@@ -1,0 +1,212 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Interval } from '@nestjs/schedule';
+import { DataSource, In } from 'typeorm';
+import { Company } from '../../company/entities/company.entity.js';
+import { BlockedEmail } from '../../customer/entities/blocked-email.entity.js';
+import { EmailNotification } from '../entities/email-notification.entity.js';
+import { NotificationStatus } from '../enums/notification-status.enum.js';
+import { NotificationType } from '../enums/notification-type.enum.js';
+import { VerificationPurpose } from '../enums/verification-purpose.enum.js';
+import { MAIL_TRANSPORT, type MailTransport } from '../mail/mail-transport.js';
+import {
+  loginEmail,
+  newMessageEmail,
+  statusChangedEmail,
+  ticketAccessEmail,
+  ticketAssignedEmail,
+  ticketCreatedEmail,
+  ticketVerificationEmail,
+} from '../mail/templates.js';
+import { TOKEN_TTL_MS, TokenService } from './token.service.js';
+
+export const MAX_ATTEMPTS = 5;
+const BACKOFF_MINUTES = [1, 5, 15, 60];
+const LEASE_MS = 60_000;
+
+// Diğer ticket bildirimleri ilgili aşamada eklenecek; o zamana dek PENDING kalır.
+// Teslim en az bir kezdir: gönderimden sonra çökme mükerrer e-posta doğurabilir.
+const HANDLERS = {
+  [NotificationType.STAFF_LOGIN]: {
+    purpose: VerificationPurpose.STAFF_LOGIN,
+    mail: (to: string, url: string, token: string) =>
+      loginEmail(to, url, 'staff', token),
+  },
+  [NotificationType.CUSTOMER_LOGIN]: {
+    purpose: VerificationPurpose.CUSTOMER_LOGIN,
+    mail: (to: string, url: string, token: string) =>
+      loginEmail(to, url, 'customer', token),
+  },
+  [NotificationType.TICKET_ACCESS_LINK]: {
+    purpose: VerificationPurpose.TICKET_ACCESS,
+    mail: ticketAccessEmail,
+  },
+  [NotificationType.TICKET_VERIFICATION]: {
+    purpose: VerificationPurpose.TICKET_CREATION,
+    mail: ticketVerificationEmail,
+  },
+  // Token taşımayan bildirimler.
+  [NotificationType.TICKET_CREATED]: {
+    purpose: null,
+    mail: ticketCreatedEmail,
+  },
+  [NotificationType.NEW_MESSAGE]: {
+    purpose: null,
+    mail: newMessageEmail,
+  },
+  [NotificationType.STATUS_CHANGED]: {
+    purpose: null,
+    mail: statusChangedEmail,
+  },
+  [NotificationType.TICKET_ASSIGNED]: {
+    purpose: null,
+    mail: ticketAssignedEmail,
+  },
+} as const;
+
+type HandledType = keyof typeof HANDLERS;
+
+@Injectable()
+export class OutboxWorker {
+  private readonly logger = new Logger(OutboxWorker.name);
+  private running = false;
+
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly tokens: TokenService,
+    private readonly config: ConfigService,
+    @Inject(MAIL_TRANSPORT) private readonly transport: MailTransport,
+  ) {}
+
+  @Interval(5000)
+  async tick(): Promise<void> {
+    const disabled = this.config.get('OUTBOX_WORKER_ENABLED') === 'false';
+    if (this.running || disabled) return;
+    this.running = true;
+    try {
+      await this.processDue();
+    } catch (error) {
+      this.logger.error(`Outbox turu başarısız: ${(error as Error).name}`);
+    } finally {
+      this.running = false;
+    }
+  }
+
+  async processDue(): Promise<void> {
+    for (const notification of await this.claim()) {
+      await this.deliver(notification);
+    }
+  }
+
+  /** Kayıtları kilitleyip kiralar; gönderim transaction dışında yapılır. */
+  private claim(): Promise<EmailNotification[]> {
+    return this.dataSource.transaction(async (manager) => {
+      const due = await manager
+        .createQueryBuilder(EmailNotification, 'n')
+        .where('n.status = :status', { status: NotificationStatus.PENDING })
+        .andWhere({ type: In(Object.keys(HANDLERS)) })
+        .andWhere('(n.nextAttemptAt IS NULL OR n.nextAttemptAt <= now())')
+        .orderBy('n.createdAt')
+        .limit(10)
+        .setLock('pessimistic_write')
+        .setOnLocked('skip_locked')
+        .getMany();
+      for (const notification of due) {
+        notification.attempts += 1;
+        notification.nextAttemptAt = new Date(Date.now() + LEASE_MS);
+      }
+      return manager.save(due);
+    });
+  }
+
+  /** Kuyruğa alındıktan sonra değişen ve gönderimi engelleyen durumlar. */
+  private async cancellation({
+    companyId,
+    recipientEmail,
+    type,
+  }: EmailNotification): Promise<string | null> {
+    const { manager } = this.dataSource;
+    const active = await manager.existsBy(Company, {
+      id: companyId,
+      isActive: true,
+    });
+    if (!active) return 'Gönderim iptal edildi: şirket pasif.';
+    // Engelli adres mevcut ticket'ına erişebilir; yalnızca yeni ticket açamaz.
+    const blocked =
+      type === NotificationType.TICKET_VERIFICATION &&
+      (await manager.existsBy(BlockedEmail, {
+        companyId,
+        email: recipientEmail,
+      }));
+    return blocked ? 'Gönderim iptal edildi: adres engelli.' : null;
+  }
+
+  private async deliver(notification: EmailNotification): Promise<void> {
+    const { purpose, mail } = HANDLERS[notification.type as HandledType];
+    const scope = purpose && {
+      companyId: notification.companyId,
+      email: notification.recipientEmail,
+      purpose,
+      ticketId: notification.ticketId,
+    };
+    const repository = this.dataSource.getRepository(EmailNotification);
+
+    // İstek token süresinden eskiyse artık gönderilmez.
+    const age = Date.now() - notification.createdAt.getTime();
+    if (purpose && age > TOKEN_TTL_MS[purpose]) {
+      await repository.update(notification.id, {
+        status: NotificationStatus.FAILED,
+        nextAttemptAt: null,
+        lastError: 'İstek zaman aşımına uğradı.',
+      });
+      return;
+    }
+
+    let raw: string | undefined;
+    try {
+      const cancelled = await this.cancellation(notification);
+      if (cancelled) {
+        await repository.update(notification.id, {
+          status: NotificationStatus.FAILED,
+          nextAttemptAt: null,
+          lastError: cancelled,
+        });
+        return;
+      }
+      const token =
+        scope && (await this.tokens.issue(this.dataSource.manager, scope));
+      raw = token?.raw;
+      const appUrl =
+        this.config.get<string>('APP_URL') ?? 'http://localhost:3000';
+      await this.transport.send(
+        mail(notification.recipientEmail, appUrl, raw ?? ''),
+      );
+      await this.dataSource.transaction(async (manager) => {
+        await manager.update(EmailNotification, notification.id, {
+          status: NotificationStatus.SENT,
+          sentAt: new Date(),
+          nextAttemptAt: null,
+          lastError: null,
+        });
+        if (scope && token) {
+          await this.tokens.expireOlder(manager, token.id, scope);
+        }
+      });
+    } catch (error) {
+      const message = (error as Error).message;
+      const final = notification.attempts >= MAX_ATTEMPTS;
+      const delay = BACKOFF_MINUTES[notification.attempts - 1] ?? 60;
+      await repository.update(notification.id, {
+        status: final ? NotificationStatus.FAILED : NotificationStatus.PENDING,
+        nextAttemptAt: final ? null : new Date(Date.now() + delay * 60_000),
+        lastError: (raw ? message.replaceAll(raw, '[token]') : message).slice(
+          0,
+          500,
+        ),
+      });
+      this.logger.warn(
+        `E-posta gönderilemedi (deneme ${notification.attempts}).`,
+      );
+    }
+  }
+}

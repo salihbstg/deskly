@@ -1,0 +1,59 @@
+import { VerificationPurpose } from './enums/verification-purpose.enum.js';
+import {
+  createMailTransport,
+  ResendTransport,
+  TestTransport,
+} from './mail/mail-transport.js';
+import { loginEmail } from './mail/templates.js';
+import { hashToken, TokenService } from './services/token.service.js';
+
+const message = { to: 'a@b.com', subject: 's', text: 't', html: 'h' };
+
+describe('Email birimleri', () => {
+  it('token hash olarak ve amaca uygun süreyle saklanır', async () => {
+    const manager = { save: vi.fn().mockResolvedValue({ id: '1' }) };
+    const { raw } = await new TokenService().issue(manager as never, {
+      companyId: 'c',
+      email: 'a@b.com',
+      purpose: VerificationPurpose.STAFF_LOGIN,
+      ticketId: null,
+    });
+    const saved = manager.save.mock.calls[0][1];
+    expect(saved.tokenHash).toBe(hashToken(raw));
+    expect(JSON.stringify(saved)).not.toContain(raw);
+    const ttl = saved.expiresAt.getTime() - Date.now();
+    expect(ttl).toBeGreaterThan(14 * 60_000);
+    expect(ttl).toBeLessThanOrEqual(15 * 60_000);
+  });
+
+  it('EMAIL_TRANSPORT=resend değilse gerçek gönderim yapılmaz', () => {
+    expect(createMailTransport(() => undefined)).toBeInstanceOf(TestTransport);
+    expect(
+      createMailTransport((k) => (k === 'RESEND_API_KEY' ? 'k' : undefined)),
+    ).toBeInstanceOf(TestTransport);
+  });
+
+  it('resend modu anahtar ve gönderici ister', () => {
+    expect(() =>
+      createMailTransport((k) =>
+        k === 'EMAIL_TRANSPORT' ? 'resend' : undefined,
+      ),
+    ).toThrow(/EMAIL_FROM/);
+  });
+
+  it('Resend hatasını exception yapar', async () => {
+    const send = vi.fn().mockResolvedValue({ error: null });
+    const transport = new ResendTransport({ emails: { send } } as never, 'f');
+    await transport.send(message);
+    expect(send).toHaveBeenCalledWith({ from: 'f', ...message });
+    send.mockResolvedValue({ error: { name: 'x', message: 'y' } });
+    await expect(transport.send(message)).rejects.toThrow('Resend: x: y');
+  });
+
+  it('giriş bağlantısı tokenı URL fragment içinde taşır', () => {
+    const mail = loginEmail('a@b.com', 'https://app', 'staff', 'TOKEN');
+    expect(mail.text).toContain(
+      'https://app/auth/verify#type=staff&token=TOKEN',
+    );
+  });
+});
