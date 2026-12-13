@@ -21,6 +21,10 @@ import { User } from '../../user/entities/user.entity.js';
 })
 @Check('chk_customers_email', `"email" = lower(btrim("email"))`)
 @Check(
+  'chk_customers_pending_email',
+  `"pending_email" IS NULL OR "pending_email" = lower(btrim("pending_email"))`,
+)
+@Check(
   'chk_customers_approval',
   `("approved_at" IS NULL) = ("approved_by_id" IS NULL)`,
 )
@@ -28,6 +32,10 @@ import { User } from '../../user/entities/user.entity.js';
   'chk_customers_external_id',
   `"external_id" IS NULL OR btrim("external_id") <> ''`,
 )
+@Index('uq_customers_company_pending_email', ['companyId', 'pendingEmail'], {
+  unique: true,
+  where: `"pending_email" IS NOT NULL`,
+})
 @Index('idx_customers_approved_by', ['companyId', 'approvedById'])
 export class Customer {
   @PrimaryGeneratedColumn('uuid')
@@ -39,6 +47,19 @@ export class Customer {
 
   @Column({ type: 'varchar', length: 254 })
   email: string;
+
+  /** Doğrulanmayı bekleyen yeni adres; doğrulanana kadar `email` geçerlidir. */
+  @Column({
+    name: 'pending_email',
+    type: 'varchar',
+    length: 254,
+    nullable: true,
+  })
+  pendingEmail: string | null;
+
+  /** Artınca önceden verilmiş müşteri JWT'leri geçersiz olur. */
+  @Column({ name: 'session_version', type: 'integer', default: 0 })
+  sessionVersion: number;
 
   @Column({ name: 'full_name', type: 'varchar', length: 150 })
   fullName: string;

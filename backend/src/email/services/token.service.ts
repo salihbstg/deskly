@@ -10,6 +10,7 @@ export const TOKEN_TTL_MS: Record<VerificationPurpose, number> = {
   TICKET_ACCESS: 7 * 24 * 60 * 60_000,
   STAFF_LOGIN: 15 * 60_000,
   CUSTOMER_LOGIN: 15 * 60_000,
+  EMAIL_CHANGE: 24 * 60 * 60_000,
 };
 
 export const hashToken = (raw: string) =>
@@ -83,6 +84,26 @@ export class TokenService {
           ticketId: row.ticket_id,
         }
       : null;
+  }
+
+  /**
+   * Adrese ait kullanılmamış token'ların süresini bitirir. `clock_timestamp`:
+   * transaction başladıktan sonra üretilen token da `expires_at > created_at`
+   * kısıtını bozmaz.
+   */
+  async expireAll(
+    manager: EntityManager,
+    companyId: string,
+    emails: string[],
+    purposes: VerificationPurpose[],
+  ): Promise<void> {
+    await manager.query(
+      `UPDATE email_verifications
+       SET expires_at = clock_timestamp(), updated_at = now()
+       WHERE company_id = $1 AND email = ANY($2) AND purpose::text = ANY($3)
+         AND consumed_at IS NULL AND expires_at > now()`,
+      [companyId, emails, purposes],
+    );
   }
 
   /** Aynı kapsamdaki daha eski, kullanılmamış token'ların süresini bitirir. */

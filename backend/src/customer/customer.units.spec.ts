@@ -41,6 +41,7 @@ describe('Customer birimleri', () => {
           Promise.resolve(work(manager)),
       } as never,
       {} as never,
+      {} as never,
     );
     await expect(
       service.update('c', '1', 'u', { email: 'yeni@b.com' }),

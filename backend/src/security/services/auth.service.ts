@@ -114,6 +114,7 @@ export class AuthService {
       sub: account.id,
       companyId: account.companyId,
       type,
+      ...('sessionVersion' in account && { ver: account.sessionVersion }),
     };
     return {
       accessToken: await this.jwtService.signAsync(payload),

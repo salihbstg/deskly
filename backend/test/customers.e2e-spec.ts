@@ -60,7 +60,7 @@ describe('Customers ve engelleme (e2e)', () => {
     expect(res.body.approvedById).toBe(a.founderId);
   });
 
-  it('güncelleme yeni adreste doğrulamayı sıfırlar, çakışmada 409', async () => {
+  it('güncelleme adresi doğrulanana kadar değiştirmez, çakışmada 409', async () => {
     const a = await seed.company();
     const { id } = await create(a.auth, 'g@x.com');
     await create(a.auth, 'dolu@x.com');
@@ -78,7 +78,11 @@ describe('Customers ve engelleme (e2e)', () => {
       .set(a.auth)
       .send({ email: 'g2@x.com' })
       .expect(200);
-    expect(res.body.emailVerifiedAt).toBeNull();
+    expect(res.body).toMatchObject({
+      email: 'g@x.com',
+      pendingEmail: 'g2@x.com',
+    });
+    expect(res.body.emailVerifiedAt).not.toBeNull();
     await http()
       .patch(`/customers/${id}`)
       .set(a.auth)

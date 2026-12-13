@@ -41,11 +41,13 @@ export class TicketAccessService {
   /** Şirkette bir adresin en fazla bir kapanmamış ticket'ı vardır. */
   async enqueueLink(companyId: string, email: string): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
-      const companyActive = await manager.existsBy(Company, {
-        id: companyId,
-        isActive: true,
+      // Kilit, adres değişikliği onayıyla sıraya sokar: eski adrese yeni
+      // bağlantı yazılamaz.
+      const company = await manager.findOne(Company, {
+        where: { id: companyId },
+        lock: { mode: 'for_no_key_update' },
       });
-      if (!companyActive) return;
+      if (!company?.isActive) return;
       const ticket = await manager.findOneBy(Ticket, {
         companyId,
         requesterEmail: email,
@@ -122,6 +124,7 @@ export class TicketAccessService {
       companyId: ticket.companyId,
       type: 'guest',
       ticketId: ticket.id,
+      ver: ticket.accessVersion,
     };
     return {
       accessToken: await this.jwtService.signAsync(payload),

@@ -19,7 +19,7 @@ import { NotificationType } from '../enums/notification-type.enum.js';
 })
 @Check(
   'chk_email_notifications_ticket',
-  `("type" IN ('TICKET_VERIFICATION', 'REGISTRATION_VERIFICATION', 'STAFF_LOGIN', 'CUSTOMER_LOGIN') AND "ticket_id" IS NULL) OR ("type" IN ('TICKET_ACCESS_LINK', 'TICKET_CREATED', 'TICKET_ASSIGNED', 'NEW_MESSAGE', 'STATUS_CHANGED', 'TICKET_UNASSIGNED') AND "ticket_id" IS NOT NULL)`,
+  `("type" IN ('TICKET_VERIFICATION', 'REGISTRATION_VERIFICATION', 'STAFF_LOGIN', 'CUSTOMER_LOGIN', 'EMAIL_CHANGE') AND "ticket_id" IS NULL) OR ("type" IN ('TICKET_ACCESS_LINK', 'TICKET_CREATED', 'TICKET_ASSIGNED', 'NEW_MESSAGE', 'STATUS_CHANGED', 'TICKET_UNASSIGNED') AND "ticket_id" IS NOT NULL)`,
 )
 @Check(
   'chk_email_notifications_sent_at',

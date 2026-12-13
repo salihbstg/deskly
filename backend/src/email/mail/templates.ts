@@ -34,6 +34,22 @@ export function ticketAccessEmail(
   };
 }
 
+export function emailChangeEmail(
+  to: string,
+  appUrl: string,
+  token: string,
+): MailMessage {
+  const link = `${appUrl}/email-change#token=${token}`;
+  const intro = 'Deskly hesabınızın yeni e-posta adresini doğrulayın.';
+  const note = 'Bağlantı 24 saat geçerlidir ve bir kez kullanılabilir.';
+  return {
+    to,
+    subject: 'Deskly e-posta değişikliği doğrulaması',
+    text: `${intro}\n${link}\n${note}`,
+    html: `<p>${intro}</p><p><a href="${link}">Adresi doğrula</a></p><p>${note}</p>`,
+  };
+}
+
 const plain = (to: string, subject: string, text: string): MailMessage => ({
   to,
   subject,

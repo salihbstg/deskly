@@ -11,6 +11,7 @@ import { CreateCustomerDto, UpdateCustomerDto } from '../dto/customer.dto.js';
 import { BlockedEmail } from '../entities/blocked-email.entity.js';
 import { Customer } from '../entities/customer.entity.js';
 import { BlockedEmailService } from './blocked-email.service.js';
+import { EmailChangeService } from './email-change.service.js';
 import { ErrorCode } from '../../common/errors/error-code.js';
 
 const DUPLICATE = 'Bu e-posta ile kayıtlı bir müşteri zaten var.';
@@ -18,6 +19,7 @@ const DUPLICATE = 'Bu e-posta ile kayıtlı bir müşteri zaten var.';
 const view = (c: Customer, isBlocked: boolean) => ({
   id: c.id,
   email: c.email,
+  pendingEmail: c.pendingEmail,
   fullName: c.fullName,
   isActive: c.isActive,
   emailVerifiedAt: c.emailVerifiedAt,
@@ -34,6 +36,7 @@ export class CustomerService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly blockedEmails: BlockedEmailService,
+    private readonly emailChanges: EmailChangeService,
   ) {}
 
   /** Personelin oluşturduğu müşteri şirketçe tanımlanmış, yani onaylıdır. */
@@ -98,8 +101,10 @@ export class CustomerService {
             },
           );
         }
-        customer.email = dto.email;
-        customer.emailVerifiedAt = null;
+        await this.emailChanges.request(manager, customer, dto.email);
+      } else if (dto.email !== undefined) {
+        // Mevcut adresi göndermek bekleyen değişikliği iptal eder.
+        await this.emailChanges.cancel(manager, customer);
       }
       if (dto.fullName !== undefined) customer.fullName = dto.fullName;
       return view(await manager.save(customer), blocked);

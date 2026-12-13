@@ -225,6 +225,14 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 - Kural ihlali tespit edilirse kısıtlama kaldırılmaz. İhlal yoksa şirketten kısıtlamayı kaldırması istenir; kısıtlama kararı ve kaldırma işlemi şirket yetkisindedir.
 - Kısıtlama ve itiraz geçmişi kayıt altında tutulur.
 
+### 9.3 Müşteri E-posta Değişikliği
+
+- Çalışanın girdiği yeni adres (`PATCH /customers/:id`) doğrulanana kadar `pendingEmail` olarak bekler; giriş, erişim ve bildirimler eski adresle sürer. Aynı bekleyen adresi yeniden göndermek yeni bir bağlantı üretir ve öncekini hemen geçersiz kılar. Mevcut adresi yeniden göndermek isteği iptal eder.
+- Doğrulama bağlantısı yeni adrese gönderilir; 24 saat geçerli ve tek kullanımlıktır (`POST /auth/email-change-confirmations`, gövde: `{ "token": "..." }`, yanıt: 204).
+- Onayda açık ticket ve bekleyen bildirimler yeni adrese taşınır; eski bağlantılar, müşteri oturumları ve misafir oturumları geçersiz olur. CLOSED ticket geçmişi değişmez.
+- Eski adres doğrulanmışsa aynı adresli açık misafir ticket'ı müşteriye bağlanır; doğrulanmamışsa değişiklik reddedilir.
+- Adres başka müşteride veya başka bir açık ticket'ta kullanılıyorsa, müşteri ya da adres engelliyse veya birden fazla açık ticket çakışıyorsa 409 döner.
+
 ## 10. Category Management (Kategori Yönetimi)
 
 - Her şirket kendi destek kategorilerini oluşturabilir.

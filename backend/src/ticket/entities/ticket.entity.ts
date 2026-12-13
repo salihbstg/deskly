@@ -82,6 +82,10 @@ export class Ticket {
   @Column({ name: 'requester_email', type: 'varchar', length: 254 })
   requesterEmail: string;
 
+  /** Artınca önceden verilmiş misafir JWT'leri geçersiz olur. */
+  @Column({ name: 'access_version', type: 'integer', default: 0 })
+  accessVersion: number;
+
   @Column({ type: 'varchar', length: 200 })
   subject: string;
 

@@ -100,7 +100,11 @@ export class AuthGuard implements CanActivate {
       const { sub, companyId, ticketId } = payload;
       // ticketId yoksa TypeORM koşulu yok sayardı.
       if (ticketId && sub === ticketId) {
-        const exists = await this.tickets.existsBy({ id: ticketId, companyId });
+        const exists = await this.tickets.existsBy({
+          id: ticketId,
+          companyId,
+          accessVersion: payload.ver ?? 0,
+        });
         if (exists) {
           return { type: 'guest', id: ticketId, companyId, ticketId };
         }
@@ -121,7 +125,7 @@ export class AuthGuard implements CanActivate {
       }
     } else if (payload.type === 'customer') {
       const customer = await this.customers.findOneBy(where);
-      if (customer) {
+      if (customer && customer.sessionVersion === (payload.ver ?? 0)) {
         const { id, companyId } = customer;
         return { type: 'customer', id, companyId };
       }

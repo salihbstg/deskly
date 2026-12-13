@@ -13,6 +13,8 @@ export interface JwtPayload {
   sub: string;
   companyId: string;
   type: 'staff' | 'customer';
+  /** Müşteri oturum sürümü; yoksa 0 sayılır. */
+  ver?: number;
 }
 
 export interface GuestJwtPayload {
@@ -20,4 +22,6 @@ export interface GuestJwtPayload {
   companyId: string;
   type: 'guest';
   ticketId: string;
+  /** Ticket erişim sürümü; yoksa 0 sayılır. */
+  ver?: number;
 }

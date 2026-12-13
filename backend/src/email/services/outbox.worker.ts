@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Interval } from '@nestjs/schedule';
 import { DataSource, In } from 'typeorm';
 import { Company } from '../../company/entities/company.entity.js';
+import { Customer } from '../../customer/entities/customer.entity.js';
 import { BlockedEmail } from '../../customer/entities/blocked-email.entity.js';
 import { Ticket } from '../../ticket/entities/ticket.entity.js';
 import { User } from '../../user/entities/user.entity.js';
@@ -14,6 +15,7 @@ import { VerificationPurpose } from '../enums/verification-purpose.enum.js';
 import { MAIL_TRANSPORT, type MailTransport } from '../mail/mail-transport.js';
 import {
   customerMessageEmail,
+  emailChangeEmail,
   loginEmail,
   newMessageEmail,
   statusChangedEmail,
@@ -23,7 +25,7 @@ import {
   ticketUnassignedEmail,
   ticketVerificationEmail,
 } from '../mail/templates.js';
-import { TOKEN_TTL_MS, TokenService } from './token.service.js';
+import { TOKEN_TTL_MS, TokenScope, TokenService } from './token.service.js';
 
 export const MAX_ATTEMPTS = 5;
 const BACKOFF_MINUTES = [1, 5, 15, 60];
@@ -55,6 +57,10 @@ const HANDLERS = {
   [NotificationType.TICKET_VERIFICATION]: {
     purpose: VerificationPurpose.TICKET_CREATION,
     mail: ticketVerificationEmail,
+  },
+  [NotificationType.EMAIL_CHANGE]: {
+    purpose: VerificationPurpose.EMAIL_CHANGE,
+    mail: emailChangeEmail,
   },
   // Token taşımayan bildirimler.
   [NotificationType.TICKET_CREATED]: {
@@ -168,8 +174,9 @@ export class OutboxWorker {
   }
 
   /**
-   * NEW_MESSAGE hem müşteriye hem atanan çalışana gider; alıcıdan ayırt edilir
-   * (ticket'ın requester_email'i açıldıktan sonra değişmez).
+   * NEW_MESSAGE hem müşteriye hem atanan çalışana gider; alıcıdan ayırt edilir.
+   * requester_email yalnızca adres değişikliği onayında değişir; aynı
+   * transaction eski bekleyen kayıtları iptal edip yenisini yazar.
    */
   private async isStaffMessage({
     type,
@@ -197,6 +204,20 @@ export class OutboxWorker {
       isActive: true,
     });
     if (!active) return 'Gönderim iptal edildi: şirket pasif.';
+    // Kayıt sahiplenildikten sonra iptal edilmiş olabilir (ör. adres değişimi).
+    const pending = await manager.existsBy(EmailNotification, {
+      id: notification.id,
+      status: NotificationStatus.PENDING,
+    });
+    if (!pending) return 'Gönderim iptal edildi.';
+    if (type === NotificationType.EMAIL_CHANGE) {
+      const wanted = await manager.existsBy(Customer, {
+        companyId,
+        pendingEmail: recipientEmail,
+        isActive: true,
+      });
+      return wanted ? null : 'Gönderim iptal edildi: istek güncel değil.';
+    }
     if (
       staffMessage ||
       type === NotificationType.TICKET_ASSIGNED ||
@@ -250,6 +271,24 @@ export class OutboxWorker {
     return pending && current ? null : 'Gönderim iptal edildi: atama değişti.';
   }
 
+  /**
+   * Adres değişikliğinde token yalnızca kayıt hâlâ bekliyorsa ve satır kilidi
+   * altında üretilir. Yeni istek aynı satırı iptal edip sonra token'ları
+   * düşürdüğü için ya bu token'ı görür ya da bu token hiç üretilmez.
+   */
+  private issueToken({ id, type }: EmailNotification, scope: TokenScope) {
+    if (type !== NotificationType.EMAIL_CHANGE) {
+      return this.tokens.issue(this.dataSource.manager, scope);
+    }
+    return this.dataSource.transaction(async (manager) => {
+      const pending = await manager.findOne(EmailNotification, {
+        where: { id, status: NotificationStatus.PENDING },
+        lock: { mode: 'pessimistic_write' },
+      });
+      return pending ? this.tokens.issue(manager, scope) : null;
+    });
+  }
+
   private async deliver(notification: EmailNotification): Promise<void> {
     const { purpose, mail } = HANDLERS[notification.type as HandledType];
     const scope = purpose && {
@@ -288,8 +327,9 @@ export class OutboxWorker {
         });
         return;
       }
-      const token =
-        scope && (await this.tokens.issue(this.dataSource.manager, scope));
+      const token = scope && (await this.issueToken(notification, scope));
+      // Kayıt bu arada iptal edilmiş: ne token üretilir ne gönderilir.
+      if (scope && !token) return;
       raw = token?.raw;
       const appUrl =
         this.config.get<string>('APP_URL') ?? 'http://localhost:3000';
