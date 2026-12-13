@@ -5,6 +5,7 @@ import { CompanyController } from './controller/company.controller.js';
 import { CreateCompanyDto } from './dto/create.company.dto.js';
 import { ListCompaniesQueryDto } from './dto/list.companies.query.dto.js';
 import { UpdateCompanyDto } from './dto/update.company.dto.js';
+import { CustomerAccessMode } from './enums/customer_access_mode.js';
 import { CompanyService } from './services/company.service.js';
 
 const errors = async (type: new () => object, value: object) =>
@@ -25,6 +26,22 @@ describe('Company birimleri', () => {
         founder: { fullName: 'F', email: ' F@X.com ' },
       }),
     ).toEqual([]);
+  });
+
+  it('erişim modu olarak yalnızca RESTRICTED ve OPEN kabul edilir', async () => {
+    for (const customerAccessMode of [
+      CustomerAccessMode.RESTRICTED,
+      CustomerAccessMode.OPEN,
+    ]) {
+      expect(await errors(UpdateCompanyDto, { customerAccessMode })).toEqual(
+        [],
+      );
+    }
+    expect(
+      await errors(UpdateCompanyDto, {
+        customerAccessMode: CustomerAccessMode.SITE_ACCOUNT,
+      }),
+    ).toEqual(['customerAccessMode']);
   });
 
   it('güncelleme ve liste DTO sınırları', async () => {

@@ -1,5 +1,5 @@
 import {
-  IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsString,
@@ -19,7 +19,10 @@ export class UpdateCompanyDto {
   name?: string;
 
   @ValidateIf((_, value) => value !== undefined)
-  @IsEnum(CustomerAccessMode, { message: 'Geçersiz müşteri erişim modu.' })
+  // SITE_ACCOUNT MVP dışıdır; enum ve veritabanı tipi korunur.
+  @IsIn([CustomerAccessMode.RESTRICTED, CustomerAccessMode.OPEN], {
+    message: 'Geçersiz müşteri erişim modu.',
+  })
   customerAccessMode?: CustomerAccessMode;
 
   /** Yalnızca bundan sonra RESOLVED olacak ticket'lara uygulanır. */

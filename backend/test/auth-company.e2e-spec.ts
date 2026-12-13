@@ -338,6 +338,32 @@ describe('Parolasız giriş ve Company (e2e)', () => {
         .expect(200);
     });
 
+    it('erişim modu RESTRICTED ve OPEN olabilir; SITE_ACCOUNT reddedilir', async () => {
+      const company = await createCompany();
+      const auth = bearer(await login('staff', company.id, company.email));
+      const patch = (body: object) =>
+        http().patch(`/companies/${company.id}`).set(auth).send(body);
+      const stored = async () =>
+        (
+          await sql(
+            'SELECT name, customer_access_mode AS mode FROM companies WHERE id=$1',
+            [company.id],
+          )
+        )[0];
+
+      for (const mode of ['OPEN', 'RESTRICTED', 'OPEN']) {
+        await patch({ customerAccessMode: mode }).expect(200);
+        expect((await stored()).mode).toBe(mode);
+      }
+
+      const res = await patch({
+        name: 'Uygulanmamalı',
+        customerAccessMode: 'SITE_ACCOUNT',
+      }).expect(400);
+      expect(res.body.code).toBe('VALIDATION_ERROR');
+      expect(await stored()).toEqual({ name: 'Acme', mode: 'OPEN' });
+    });
+
     it('Employee ve Customer şirket endpointlerinde 403', async () => {
       const company = await createCompany();
       await addUser(company.id, 'emp@x.com');
