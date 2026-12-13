@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { MIN_JWT_SECRET_LENGTH } from '../common/env-validation.js';
 import { RateLimitModule } from '../common/rate-limit.js';
 import { Company } from '../company/entities/company.entity.js';
 import { BlockedEmail } from '../customer/entities/blocked-email.entity.js';
@@ -23,8 +24,10 @@ import { TicketAccessService } from './services/ticket-access.service.js';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
         const secret = config.get<string>('JWT_SECRET');
-        if (!secret || secret.length < 32) {
-          throw new Error('JWT_SECRET en az 32 karakter olmalıdır.');
+        if (!secret || secret.length < MIN_JWT_SECRET_LENGTH) {
+          throw new Error(
+            `JWT_SECRET en az ${MIN_JWT_SECRET_LENGTH} karakter olmalıdır.`,
+          );
         }
         return {
           secret,

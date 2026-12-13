@@ -13,18 +13,24 @@ import { EmailModule } from './email/email.module.js';
 import { ScheduleModule } from '@nestjs/schedule';
 import { SecurityModule } from './security/security.module.js';
 import { loadTelemetry, telemetryEnv } from './observability/telemetry.js';
+import { assertProductionEnv } from './common/env-validation.js';
 
 const telemetry = await loadTelemetry(telemetryEnv());
 export const ObserveInstrument = telemetry.instrument;
+
+const config = await ConfigModule.forRoot({
+  isGlobal: true,
+  envFilePath: '.env',
+});
+// .env yüklendikten sonra, hiçbir modül başlamadan. forRoot'un `validate`
+// seçeneği ConfigService değerlerini açılıştaki haliyle dondurur.
+assertProductionEnv(process.env);
 
 @Module({
   imports: [
     // Varsayılan kapalı; bkz. OBSERVE_ENABLED.
     ...telemetry.imports,
-    ConfigModule.forRoot({
-      isGlobal: true,
-      envFilePath: '.env',
-    }),
+    config,
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({

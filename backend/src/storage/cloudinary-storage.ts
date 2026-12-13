@@ -27,6 +27,8 @@ const EXTENSIONS: Record<string, [ResourceType, string]> = {
 const RESOURCE_TYPES: ResourceType[] = ['image', 'raw'];
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const PATH = `${UUID}/\\d{4}/\\d{2}/${UUID}`;
+export const STORAGE_ENV_PATTERN = /^[a-z0-9-]+$/;
+export const INSTALLATION_ID_PATTERN = new RegExp(`^${UUID}$`);
 /** Kimliksiz kurulumun yazdığı yer; burada depo temizliği yapılmaz. */
 const UNASSIGNED = 'unassigned';
 const SEGMENT = `(?:(?:${UUID}|${UNASSIGNED})/)?`;
@@ -75,7 +77,7 @@ export class CloudinaryStorage extends FileStorage implements OnModuleInit {
       this.config.get<string>('STORAGE_ENV') ??
       this.config.get<string>('NODE_ENV') ??
       'development';
-    if (!/^[a-z0-9-]+$/.test(name)) {
+    if (!STORAGE_ENV_PATTERN.test(name)) {
       throw new Error('STORAGE_ENV yalnızca a-z, 0-9 ve - içerebilir.');
     }
     return name;
@@ -91,7 +93,7 @@ export class CloudinaryStorage extends FileStorage implements OnModuleInit {
       .get<string>('STORAGE_INSTALLATION_ID')
       ?.trim()
       .toLowerCase();
-    return id && new RegExp(`^${UUID}$`).test(id) ? id : null;
+    return id && INSTALLATION_ID_PATTERN.test(id) ? id : null;
   }
 
   /** Yazma ve silme yalnızca bu kurulumun klasöründedir. */

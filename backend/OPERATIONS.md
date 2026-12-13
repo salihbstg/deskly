@@ -7,6 +7,28 @@ Tam liste `.env.example` içindedir. Zorunlu olanlar: `DATABASE_URL`, `JWT_SECRE
 `CLOUDINARY_API_SECRET`. Eksik Cloudinary ayarında uygulama açılmaz; Cloudinary'ye
 **erişilememesi** açılışı engellemez.
 
+### Production
+
+Dağıtım ortamı `NODE_ENV=production` vermelidir (`npm run start:prod` bunu kendisi
+ayarlamaz; verilmezse aşağıdaki denetim çalışmaz). Bu durumda eksik veya hatalı
+ayarla uygulama açılmaz:
+
+| Değişken | Koşul |
+| --- | --- |
+| `DATABASE_URL` | `postgres://` veya `postgresql://` |
+| `JWT_SECRET` | en az 32 karakter |
+| `EMAIL_TRANSPORT` | `resend` |
+| `RESEND_API_KEY` | dolu |
+| `EMAIL_FROM` | `a@b.com` veya `Ad <a@b.com>` |
+| `APP_URL` | `https://`; sorgu, `#`, kimlik bilgisi ve sondaki `/` yok |
+| `STORAGE_ENV` | `a-z`, `0-9`, `-`; `development` olamaz |
+| `STORAGE_INSTALLATION_ID` | UUID |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | dolu |
+
+`STORAGE_ENV` daha önce tanımlanmadan `NODE_ENV=production` ile çalışmış bir
+kurulumda `production` verin; başka bir değer mevcut ekleri okunamaz yapar.
+`CORS_ORIGINS` ve `TRUST_PROXY` isteğe bağlıdır, verilirse açılışta denetlenir.
+
 ## Reverse proxy ve rate limit
 
 - `TRUST_PROXY` boşsa `X-Forwarded-For` yok sayılır.
