@@ -41,9 +41,10 @@ Müşteriler:
 - Erişim modeline bağlı olarak destek talebi oluşturabilir.
 - Oluşturdukları talepleri takip edebilir.
 - Şirketlerle talepler üzerinden iletişim kurabilir.
-- Kendilerine uygulanan şirket bazlı kısıtlamalara itiraz edebilir.
 
-### 3.3 Platform Yönetimi
+### 3.3 Platform Yönetimi — Sonraki Sürüm (Future Scope)
+
+> MVP dışıdır.
 
 Deskly'nin genel işleyişini yöneten platform yöneticileri.
 
@@ -55,7 +56,9 @@ Platform yönetimi:
 
 ## 4. Şirket Müşteri Erişim Modelleri
 
-Şirketler kayıt sırasında aşağıdaki üç erişim modelinden birini seçmek zorundadır.
+MVP iki erişim modelini destekler: Restricted ve Open. Şirketler kayıt sırasında birini seçmek zorundadır.
+
+> Not: mevcut API kayıt sırasında model seçimi almaz; yeni şirket Restricted başlar ve Founder modeli sonradan değiştirir.
 
 ### 4.1 Restricted
 
@@ -65,7 +68,9 @@ Yalnızca şirket tarafından oluşturulan veya davet edilen müşteriler destek
 
 Herkes şirketin destek portalı üzerinden e-posta adresiyle ticket talebi oluşturabilir. E-postaya gönderilen onay etkinleştirilince ticket açılır; Deskly üyeliği zorunlu değildir.
 
-### 4.3 Site Account
+### 4.3 Site Account — Sonraki Sürüm (Future Scope)
+
+> MVP'de desteklenmez ve etkinleştirilmemelidir. Aşağıdaki tanım sonraki sürüm içindir.
 
 Deskly hesabına sahip kullanıcılar, hesaplarıyla giriş yaparak destek talebi oluşturabilir.
 
@@ -79,9 +84,8 @@ Deskly hesabına sahip kullanıcılar, hesaplarıyla giriş yaparak destek taleb
 - Ticket durum takibi
 - Ticket üzerinden mesajlaşma
 - Otomatik ticket sonlandırma
-- E-posta ve uygulama içi bildirimler
-- Müşteri kısıtlama ve itiraz yönetimi
-- Platform yönetim paneli
+- E-posta bildirimleri
+- Müşteri kısıtlama yönetimi
 
 ## 6. Ürün İlkeleri
 
@@ -90,8 +94,6 @@ Deskly hesabına sahip kullanıcılar, hesaplarıyla giriş yaparak destek taleb
 - Müşteriler farklı şirketlerle birbirinden bağımsız destek süreçleri yürütebilir.
 - Şirketlerin müşteri erişim modelleri birbirinden bağımsızdır.
 - Müşteri kısıtlamaları şirket bazında uygulanır.
-- Platform yönetimi, müşteri kısıtlama itirazlarını inceleyebilir.
-- Platform yönetimi şirket istatistiklerini görüntüleyebilir, şirketleri etkinleştirebilir veya devre dışı bırakabilir ve şirketler adına ticket oluşturabilir.
 - Deskly, şirketler ile müşteriler arasındaki destek süreçlerini yönetmek için bir platform sağlar; şirketin sunduğu hizmetin gerçekten yerine getirilmesini garanti etmez.
 
 ## 7. Ürün Kapsamı
@@ -101,3 +103,12 @@ Deskly, farklı sektörlerdeki şirketlerin kendi müşteri destek süreçlerini
 İlk sürümün kapsamı; şirketlerin kayıt olabilmesi, destek sistemlerini yapılandırabilmesi, müşterilerinden ticket alabilmesi ve bu ticket'ları yönetebilmesi üzerine kuruludur.
 
 Ürün geliştikçe yeni destek yönetimi özellikleri ve yönetim araçları eklenebilecektir.
+
+## 8. Sonraki Sürüm (Future Scope)
+
+- Site Account erişim modeli
+- Uygulama içi bildirimler
+- Müşteri kısıtlama itirazları ve kısıtlama gerekçesi
+- Platform yönetimi: şirket ve kullanıcı yönetimi, istatistikler, şirketler adına ticket oluşturma, 24 saat yanıt uyarısı
+- Çalışanın mesaj düzenlemesi ve silmesi
+- Kategori silinirken yedek kategoriye taşıma

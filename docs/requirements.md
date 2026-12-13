@@ -9,7 +9,6 @@
 - Çalışan hesaplarını oluşturabilir ve yönetebilir.
 - Şirket ayarlarını yönetebilir.
 - Şirketin ticket'larını, mesajlarını, eklerini ve atama geçmişini salt okunur görüntüleyebilir. Mesaj gönderemez, ticket atayamaz veya yeniden atayamaz, durum değiştiremez ve ticket kapatamaz. Employee ticket'ı founder'a devredemez.
-- Platformla doğrudan iletişim kurabilir.
 - İhtiyaç duyması halinde müşteri yönetimi işlemlerini gerçekleştirebilir.
 - Müşteri oluşturabilir, düzenleyebilir ve kısıtlayabilir.
 
@@ -39,9 +38,9 @@
 
 ### 2.3 Kategori Silme
 
-- Şirket kendi kategorilerini silebilir.
-- Silinen kategoriler yeni ticket oluşturma seçeneklerinde gösterilmez.
-- Kategori silinirken şirket, bağlı ticket'larda kullanılacak yerine geçecek kategoriyi belirler.
+- Şirket kendi kategorilerini silebilir; silme işlemi kategoriyi pasifleştirir.
+- Pasif kategoriler yeni ticket oluşturma seçeneklerinde gösterilmez ve yeni ticket'larda kullanılamaz.
+- Mevcut ticket'lar kategorilerini korur; yedek kategoriye otomatik taşıma yapılmaz.
 
 ### 2.4 Ticket-Kategori İlişkisi
 
@@ -49,12 +48,10 @@
 - Ticket oluşturulurken kategori seçimi zorunludur.
 - Ticket kategorisi ilgili şirketin oluşturduğu kategoriler arasından seçilir.
 
-### 2.5 Varsayılan Kategori
+### 2.5 Kategorisiz Şirket
 
-- Henüz herhangi bir kategori oluşturmamış şirketler için `Diğer` seçeneği sunulur.
-- `Diğer` seçeneği şirketin oluşturduğu kategorilerden bağımsız olarak sistem tarafından sağlanır.
-- Her şirkette sabit olarak bulunur ve silinemez.
-- Şirket en az bir kategori oluşturduğunda kategori seçenekleri şirketin kendi kategorilerinden oluşur.
+- Sistem varsayılan kategori oluşturmaz; kategorileri şirket kendisi oluşturur.
+- Aktif kategorisi olmayan şirkette ticket oluşturulamaz.
 
 ## 3. Ticket Assignment Management
 
@@ -114,10 +111,8 @@
 
 ### 5.2 Mesaj Düzenleme ve Silme
 
-- Müşteriler gönderdikleri mesajları düzenleyemez veya silemez.
-- Şirket çalışanları kendi gönderdikleri mesajları düzenleyebilir veya silebilir.
+- Gönderilen mesajlar değiştirilemez ve silinemez (Customer, Guest ve Employee).
 - Çalışanların müşteriye ilettiği mesajlarda kurumsal iletişim dili kullanması beklenir.
-- Mesaj değişiklikleri gerektiğinde denetlenebilmesi için kayıt altında tutulmalıdır.
 
 ### 5.3 E-posta Bildirimleri
 
@@ -145,10 +140,10 @@
 ### 6.1 Dosya Ekleme
 
 - Müşteriler ve şirket çalışanları ticket mesajlarına dosya ekleyebilir.
-- Bir mesaja en fazla 3 dosya eklenebilir.
-- Her dosyanın maksimum boyutu 20 MB olabilir.
-- Bir mesajın toplam ek boyutu en fazla 60 MB olabilir.
-- PNG, JPEG, PDF, TXT ve diğer yaygın dosya formatları desteklenir.
+- Desteklenen türler: PNG, JPEG, PDF ve UTF-8 TXT. Diğer formatlar kabul edilmez.
+- Tek dosya en fazla 10 MB (10.000.000 bayt) olabilir.
+- Bir ticket'ta, tüm mesajlar birlikte, en fazla 3 dosya bulunabilir.
+- Bir ticket'taki eklerin toplam boyutu en fazla 20 MiB (20.971.520 bayt) olabilir.
 
 ### 6.2 Dosya Güvenliği
 
@@ -176,7 +171,6 @@ Müşterilere aşağıdaki olaylarda bildirim gönderilir:
 
 ### 7.2 Bildirim Kanalları
 
-- Uygulama içi bildirim gönderilir.
 - Müşterinin kayıtlı e-posta adresine e-posta gönderilir.
 - Bildirimler ilgili ticket ile ilişkilendirilir.
 - Bildirim içerisinde ilgili ticket'a erişim bağlantısı bulunur.
@@ -209,9 +203,10 @@ Müşterilere aşağıdaki olaylarda bildirim gönderilir:
 - `RESOLVED` ticket, şirketin otomatik kapanma süresi dolunca sistem tarafından `CLOSED` yapılır ve müşteriye durum e-postası gider. Süre şirket ayarıdır (`autoCloseHours`; varsayılan 24, en az 1, en fazla 168 saat) ve Founder tarafından değiştirilir; değişiklik yalnızca sonraki çözümlere uygulanır. Yalnızca aktif şirketlerin ticket'ları kapatılır. Kapanma dakikalık kontrollerle yapılır; yoğunluk, kilit nedeniyle erteleme veya kesinti sonrasında birkaç kontrol gecikebilir. Bu sırada gelen Customer veya Guest mesajı ticket'ı yeniden açar.
 - `CLOSED` ticket hiçbir koşulda yeniden açılmaz ve veritabanından silinmez. Employee ve müşteri geçmiş ticket'ları görüntüleyebilir.
 - Müşteri kısıtlandığında ilgili şirketteki mevcut ticket'ları otomatik olarak kapatılmaz ve durumları değişmez. Kısıtlı müşteri bu ticket'ları görüntüleyebilir ancak mesaj gönderemez (dolayısıyla `RESOLVED` ticket'ı yeniden açamaz); çalışanlar ticket'ları olağan akışla yönetmeye devam eder ve `RESOLVED` olanlar süresi dolunca otomatik kapanır.
-- Şirket 24 saat içinde yanıt vermezse platform yönetimine bildirim gider. Platform yönetimi şirketleri uyarabilir ve ortalama yanıt sürelerini görüntüleyebilir. Platformdan kaldırma otomatikleştirilmez.
 
-## 9. Platform Yönetimi
+## 9. Platform Yönetimi — Sonraki Sürüm (Future Scope)
+
+> MVP dışıdır; aşağıdaki maddeler uygulanmamıştır.
 
 - Şirket istatistiklerini görüntüleyebilir.
 - Şirketleri aktif veya deaktif yapabilir.
@@ -226,3 +221,16 @@ Müşterilere aşağıdaki olaylarda bildirim gönderilir:
 - E-posta ve konu araması büyük/küçük harf duyarsızdır. Konu aramasında Türkçe harf kuralları geçerlidir: `I` ile `ı`, `İ` ile `i` eşleşir; `I` ile `i`, `İ` ile `ı` eşleşmez (bu nedenle büyük `I` içeren "WIFI" gibi bir konu "wifi" aramasıyla bulunmaz). E-posta araması dil bağımsızdır (`I` ile `i` eşleşir). Mesaj içeriğinde arama yapılmaz.
 - Tarih aralığı saat dilimi içeren ISO-8601 değerleriyle verilir; başlangıç dahil, bitiş hariçtir.
 - Liste en yeni ticket'tan başlar; `CLOSED` ticket'lar da listede yer alır.
+
+## 11. Sonraki Sürüm (Future Scope)
+
+Aşağıdakiler MVP'de yoktur:
+
+- Engellenen e-posta için zorunlu gerekçe ve gerekçenin saklanması.
+- Kategori silinirken ticket'ların yedek kategoriye taşınması.
+- Çalışanın mesaj düzenlemesi ve silmesi, mesaj değişiklik kaydı.
+- Uygulama içi bildirimler.
+- Kısıtlama itirazları.
+- Platform yönetimi (9. bölüm) ve Founder'ın platformla doğrudan iletişimi.
+- Şirket 24 saat içinde yanıt vermediğinde platform uyarısı ve ortalama yanıt süresi.
+- Site Account erişim modeli.

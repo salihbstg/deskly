@@ -7,7 +7,7 @@
 - Bir müşteri, A şirketinde aktif ticket sahibi olsa bile B şirketine yeni bir ticket oluşturabilir.
 - Müşterinin farklı şirketlerde eş zamanlı aktif ticket sahibi olmasında herhangi bir kısıtlama yoktur.
 - Her ticket yalnızca bir şirkete ve bir müşteriye bağlıdır.
-- Ticket oluşturulurken ilgili şirketin kategorilerinden biri seçilmelidir.
+- Ticket oluşturulurken ilgili şirketin aktif kategorilerinden biri seçilmelidir.
 - Yeni oluşturulan ticket varsayılan olarak `OPEN` durumunda başlar. Open erişim modelinde ticket, e-posta ile gönderilen onay bağlantısı etkinleştirildikten sonra açılır.
 
 ## 2. Ticket Durumları ve Yaşam Döngüsü
@@ -56,8 +56,7 @@ Sistemde dört temel ticket durumu bulunur:
 
 ### 3.2 Şirket Yanıt Süresi
 
-- Şirketin müşteri mesajına 24 saat içinde yanıt vermemesi halinde platform yönetimine bildirim gönderilir.
-- Platform yönetimi şirketi uyarabilir ve şirketlerin ortalama yanıt süresini görüntüleyebilir. Şirketin platformdan kaldırılması otomatik bir kod kuralı değildir.
+- 24 saat yanıt uyarısı ve ortalama yanıt süresi MVP dışıdır (bkz. 12. Sonraki Sürüm (Future Scope)).
 - Yeni ticket için çalışanlara duyuru e-postası gönderilmez. Atanmış çalışana atama ve müşteri mesajı bildirimleri gönderilir (bkz. 8.3).
 
 ## 4. Şirket Bazlı Ticket Yönetimi
@@ -137,8 +136,7 @@ Sistemde dört temel ticket durumu bulunur:
 ### 6.2 Mesaj Düzenleme ve Silme
 
 - Müşteriler gönderdikleri mesajları düzenleyemez veya silemez.
-- Şirket çalışanları kendi gönderdikleri mesajları düzenleyebilir veya silebilir.
-- Mesaj değişiklikleri denetlenebilir olması amacıyla kayıt altında tutulur.
+- Şirket çalışanları gönderdikleri mesajları düzenleyemez veya silemez.
 - Şirket çalışanlarının müşterilere yönelik iletişiminde kurumsal dil kullanması beklenir.
 
 ### 6.3 Kapalı Ticket Mesajlaşması
@@ -149,10 +147,10 @@ Sistemde dört temel ticket durumu bulunur:
 ## 7. Attachment Management (Dosya Yönetimi)
 
 - Müşteriler ve şirket çalışanları mesajlarına dosya ve görsel ekleyebilir.
-- Bir mesaja en fazla 3 dosya eklenebilir.
-- Her dosyanın maksimum boyutu 20 MB olabilir.
-- Bir mesajın toplam ek boyutu en fazla 60 MB olabilir.
-- PNG, JPEG, PDF, TXT ve diğer yaygın dosya formatları desteklenir.
+- Desteklenen türler: PNG, JPEG, PDF ve UTF-8 TXT. Diğer formatlar kabul edilmez.
+- Tek dosya en fazla 10 MB (10.000.000 bayt) olabilir.
+- Bir ticket'ta, tüm mesajlar birlikte, en fazla 3 dosya bulunabilir.
+- Bir ticket'taki eklerin toplam boyutu en fazla 20 MiB (20.971.520 bayt) olabilir.
 - Yüklenen dosyaların türü ve boyutu kontrol edilir.
 - Dosyalar harici depolama servisinde tutulur ve erişim bağlantısı kaydedilir. Dosya yaşam döngüsü harici servisin koşullarına bağlıdır.
 - Açık ticket'a ait veriler ve dosya bağlantıları ticket açık kaldığı sürece saklanır. Performans açısından sorun yaratmadığı sürece dosya bağlantıları korunabilir.
@@ -173,7 +171,6 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 
 ### 8.2 Bildirim Kanalları
 
-- Uygulama içi bildirim gönderilir.
 - Müşterinin kayıtlı e-posta adresine e-posta gönderilir.
 - Bildirimler ilgili ticket ile ilişkilendirilir.
 - Bildirimlerde ilgili ticket'a erişim bağlantısı bulunur.
@@ -207,8 +204,7 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 ### 9.1 Müşteri Kısıtlama
 
 - Şirketler kendi müşterilerini destek sistemine erişim açısından kısıtlayabilir.
-- Kısıtlama sırasında açıklama veya gerekçe belirtilmesi zorunludur.
-- Kısıtlama gerekçesi kayıt altında tutulur.
+- MVP'de kısıtlama için gerekçe istenmez ve saklanmaz (bkz. 12. Sonraki Sürüm (Future Scope)).
 - Kısıtlama kararı şirketin sorumluluğundadır.
 - Şirket, kötüye kullanım veya sistemin suistimal edilmesi durumunda müşteriyi kısıtlayabilir.
 - Kısıtlanan müşteri ilgili şirket üzerinden yeni destek talebi oluşturamaz.
@@ -217,7 +213,9 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 - Müşteri kısıtlandığında ilgili şirketteki mevcut ticket'ları otomatik olarak kapatılmaz ve durumları değişmez. Kısıtlı müşteri bu ticket'ları görüntüleyebilir ancak mesaj gönderemez (dolayısıyla `RESOLVED` ticket'ı yeniden açamaz); çalışanlar ticket'ları olağan akışla yönetmeye devam eder ve `RESOLVED` olanlar süresi dolunca otomatik kapanır.
 - Bir şirket tarafından kısıtlanan müşteri diğer şirketlerle destek süreçlerine devam edebilir.
 
-### 9.2 İtiraz Mekanizması
+### 9.2 İtiraz Mekanizması — Sonraki Sürüm (Future Scope)
+
+> MVP dışıdır; aşağıdaki maddeler uygulanmamıştır.
 
 - Müşteri, kendisine uygulanan kısıtlamaya itiraz edebilir.
 - İtirazlar Deskly platform yönetimine iletilir.
@@ -232,13 +230,12 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 - Her şirket kendi destek kategorilerini oluşturabilir.
 - Şirketler kendi kategorilerini düzenleyebilir ve silebilir.
 - Kategoriler yalnızca oluşturuldukları şirkete aittir.
+- Silme işlemi kategoriyi pasifleştirir.
 - Her ticket yalnızca bir kategoriye bağlı olabilir.
 - Ticket oluşturulurken kategori seçimi zorunludur.
-- Henüz kategori oluşturmamış şirketler için sistem tarafından `Diğer` seçeneği sunulur.
-- `Diğer` kategorisi her şirkette sabittir ve silinemez.
-- Bir kategori silinirken şirket, silinen kategorinin yerine kullanılacak kategoriyi belirler.
-- Şirket en az bir kategori oluşturduğunda kendi kategorileri seçenek olarak sunulur.
-- Silinen kategoriler yeni ticket oluşturma seçeneklerinde gösterilmez.
+- Sistem varsayılan kategori oluşturmaz; aktif kategorisi olmayan şirkette ticket oluşturulamaz.
+- Pasif kategoriler yeni ticket oluşturma seçeneklerinde gösterilmez ve yeni ticket'larda kullanılamaz.
+- Mevcut ticket'lar kategorilerini korur; yedek kategoriye otomatik taşıma yapılmaz.
 
 ## 11. Genel İlkeler
 
@@ -247,5 +244,17 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 - Müşteriler farklı şirketlerle bağımsız destek süreçleri yürütebilir.
 - Ticket durum değişiklikleri kayıt altında tutulur.
 - Otomatik gerçekleştirilen işlemler sistem tarafından kayıt altına alınır.
-- Müşteri kısıtlamaları ve itiraz süreçleri denetlenebilir olmalıdır.
+- Müşteri kısıtlamaları denetlenebilir olmalıdır.
 - Ticket atamaları ve devir işlemleri geçmişe dönük incelenebilir olmalıdır.
+
+## 12. Sonraki Sürüm (Future Scope)
+
+Aşağıdakiler MVP'de yoktur:
+
+- Kısıtlama gerekçesi.
+- Kategori yedeğine otomatik taşıma ve varsayılan kategori.
+- Mesaj düzenleme ve silme.
+- Uygulama içi bildirimler.
+- İtiraz mekanizması (9.2) ve platform yönetimi.
+- 24 saat yanıt uyarısı (3.2).
+- Site Account erişim modeli.
