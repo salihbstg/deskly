@@ -12,6 +12,7 @@ import { EmailModule } from '../email/email.module.js';
 import { Ticket } from '../ticket/entities/ticket.entity.js';
 import { User } from '../user/entities/user.entity.js';
 import { AuthController } from './controllers/auth.controller.js';
+import { MeController } from './controllers/me.controller.js';
 import { TicketAccessController } from './controllers/ticket-access.controller.js';
 import { AuthGuard } from './guards/auth.guard.js';
 import { AuthService } from './services/auth.service.js';
@@ -39,7 +40,7 @@ import { TicketAccessService } from './services/ticket-access.service.js';
     EmailModule,
     RateLimitModule,
   ],
-  controllers: [AuthController, TicketAccessController],
+  controllers: [AuthController, TicketAccessController, MeController],
   providers: [
     AuthService,
     TicketAccessService,
