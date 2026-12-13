@@ -1,5 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
@@ -146,14 +153,7 @@ export class CloudinaryStorage extends FileStorage implements OnModuleInit {
   async commit(tempPath: string, key: string): Promise<void> {
     const { resourceType, publicId } = this.owned(key);
     try {
-      await cloudinary.uploader.upload(tempPath, {
-        ...this.credentials,
-        public_id: publicId,
-        resource_type: resourceType,
-        type: 'authenticated',
-        overwrite: false,
-        timeout: UPLOAD_TIMEOUT,
-      });
+      await this.upload(tempPath, resourceType, publicId, UPLOAD_TIMEOUT);
     } catch (error) {
       if (httpCode(error) === 400) {
         throw new BadRequestException('Dosya depolama tarafından reddedildi.', {
@@ -270,19 +270,45 @@ export class CloudinaryStorage extends FileStorage implements OnModuleInit {
     const file = join(this.tempDir, `${randomUUID()}.part`);
     await writeFile(file, identity);
     try {
-      await call('upload', () =>
-        cloudinary.uploader.upload(file, {
-          ...this.credentials,
-          public_id: marker,
-          resource_type: 'raw',
-          type: 'authenticated',
-          overwrite: false,
-        }),
-      );
+      await call('upload', () => this.upload(file, 'raw', marker));
     } finally {
       await rm(file, { force: true });
     }
     return true;
+  }
+
+  /**
+   * Cloudinary, raw dosyalarda gönderilen dosya adının uzantısı public_id'de
+   * yoksa onu ekler (`x.pdf` + `y.part` → `x.pdf.part`). SDK'nın yoldan
+   * yüklemesi yerel adı kullandığından, ad `filename` ile verilebilen akışla
+   * yüklenir.
+   */
+  private async upload(
+    path: string,
+    resourceType: ResourceType,
+    publicId: string,
+    timeout?: number,
+  ): Promise<void> {
+    const data = await readFile(path);
+    await new Promise<void>((resolve, reject) => {
+      const options = {
+        ...this.credentials,
+        public_id: publicId,
+        filename: publicId.slice(publicId.lastIndexOf('/') + 1),
+        resource_type: resourceType,
+        type: 'authenticated' as const,
+        overwrite: false,
+        timeout,
+        // Açık kalırsa SDK akışta kimsenin dinlemediği bir promise'i reddeder.
+        disable_promises: true,
+      };
+      cloudinary.uploader
+        .upload_stream(options, (error, result) => {
+          if (error || !result) reject(error as Error);
+          else resolve();
+        })
+        .end(data);
+    });
   }
 
   private marker(identity: string): string {

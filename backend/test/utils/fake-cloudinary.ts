@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { extname } from 'node:path';
 
 /** Bellek içi Cloudinary: E2E testleri gerçek hesaba hiç bağlanmaz. */
 interface Asset {
@@ -8,6 +8,7 @@ interface Asset {
 interface Options {
   cloud_name: string;
   public_id: string;
+  filename: string;
   resource_type: string;
   type: string;
   prefix: string;
@@ -24,6 +25,14 @@ export const fakeCloud = {
   onUpload: undefined as undefined | (() => Promise<void>),
 };
 
+/** Gerçek hesapta gözlenen davranış: raw dosyada eksik uzantı ada eklenir. */
+const storedId = ({ public_id, filename, resource_type }: Options) => {
+  const extension = extname(filename);
+  return resource_type === 'raw' && !public_id.endsWith(extension)
+    ? public_id + extension
+    : public_id;
+};
+
 const HOST = 'https://cloudinary.invalid/';
 const error = (http_code: number) => ({
   error: { http_code, message: 'sahte' },
@@ -36,16 +45,23 @@ vi.mock('cloudinary', () => ({
   v2: {
     config: () => undefined,
     uploader: {
-      upload: async (path: string, options: Options) => {
-        if (fakeCloud.fail.upload) throw error(fakeCloud.fail.upload);
-        await fakeCloud.onUpload?.();
-        fakeCloud.uploads.push(options);
-        assetsOf(options.cloud_name).set(
-          `${options.resource_type}/${options.public_id}`,
-          { data: await readFile(path), created_at: new Date() },
-        );
-        return {};
-      },
+      upload_stream: (
+        options: Options,
+        done: (error?: object, result?: object) => void,
+      ) => ({
+        end: async (data: Buffer) => {
+          if (fakeCloud.fail.upload) {
+            return done(error(fakeCloud.fail.upload).error);
+          }
+          await fakeCloud.onUpload?.();
+          fakeCloud.uploads.push(options);
+          assetsOf(options.cloud_name).set(
+            `${options.resource_type}/${storedId(options)}`,
+            { data, created_at: new Date() },
+          );
+          done(undefined, {});
+        },
+      }),
       destroy: async (id: string, options: Options) => {
         if (fakeCloud.fail.destroy) throw error(fakeCloud.fail.destroy);
         const found = assetsOf(options.cloud_name).delete(
