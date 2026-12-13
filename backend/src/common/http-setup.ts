@@ -75,7 +75,7 @@ export function configureApp(app: NestExpressApplication): void {
   if (origin.length) {
     app.enableCors({
       origin,
-      exposedHeaders: ['Content-Disposition', REQUEST_ID_HEADER],
+      exposedHeaders: ['Content-Disposition', 'Retry-After', REQUEST_ID_HEADER],
     });
   }
 }

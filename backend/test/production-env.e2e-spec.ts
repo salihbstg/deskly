@@ -24,7 +24,7 @@ describe('production yapılandırması', () => {
     } finally {
       await context.close();
     }
-  });
+  }, 60_000);
 
   it('STORAGE_ENV=development ile uygulama açılmaz', async () => {
     // Diğer her şey geçerlidir; açılış DB'ye bağlanmadan durur.

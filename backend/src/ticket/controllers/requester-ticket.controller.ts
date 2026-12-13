@@ -26,6 +26,7 @@ import { download } from '../attachments/attachment-download.js';
 import { AttachmentService } from '../attachments/attachment.service.js';
 import { AcceptsAttachments } from '../attachments/upload.js';
 import { CreateMessageDto } from '../dto/create-message.dto.js';
+import { MessageRateLimitGuard } from '../message-rate-limit.guard.js';
 import { Ticket } from '../entities/ticket.entity.js';
 import { TicketMessageService } from '../services/ticket-message.service.js';
 import { TicketQueryService } from '../services/ticket-query.service.js';
@@ -75,7 +76,7 @@ export class RequesterTicketController {
   }
 
   @Post(':ticketId/messages')
-  @UseGuards(RequesterTicketGuard)
+  @UseGuards(RequesterTicketGuard, MessageRateLimitGuard)
   @AcceptsAttachments()
   createMessage(
     @CurrentAuth() auth: RequesterContext,

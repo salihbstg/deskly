@@ -123,6 +123,16 @@ Sistemde dört temel ticket durumu bulunur:
 - Mesajlar kronolojik sırayla görüntülenir.
 - Çalışanların adları müşterilere gösterilmez; yanıt gönderen, şirket adı ve `Agent` ifadesiyle gösterilir (ör. `Destroy Agent`).
 - Her mesajın göndericisi ve gönderim tarihi kayıt altında tutulur.
+- Mesaj gönderimi, gönderen ve ticket başına sınırlıdır:
+
+| Gönderen | Dakikada | Saatte |
+| --- | ---: | ---: |
+| Customer | 10 | 60 |
+| Guest | 10 | 60 |
+| Employee | 20 | 200 |
+
+- Customer ve Guest hakları ayrı sayılır. Aynı ticket'ın tüm Guest oturumları ortak hakkı kullanır.
+- Sınır aşıldığında mesaj kaydedilmez, ek yüklenmez ve bildirim üretilmez; istemciye ne kadar beklemesi gerektiği bildirilir.
 
 ### 6.2 Mesaj Düzenleme ve Silme
 

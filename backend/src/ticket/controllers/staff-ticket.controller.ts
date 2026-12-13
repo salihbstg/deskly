@@ -10,6 +10,7 @@ import {
   Query,
   Res,
   UploadedFiles,
+  UseGuards,
 } from '@nestjs/common';
 import { PaginationQueryDto } from '../../common/pagination.js';
 import type { AuthContext } from '../../security/auth.types.js';
@@ -23,6 +24,7 @@ import { AttachmentService } from '../attachments/attachment.service.js';
 import { AcceptsAttachments } from '../attachments/upload.js';
 import { CreateMessageDto } from '../dto/create-message.dto.js';
 import { ListTicketsQueryDto } from '../dto/list-tickets.query.dto.js';
+import { MessageRateLimitGuard } from '../message-rate-limit.guard.js';
 import { TicketMessageService } from '../services/ticket-message.service.js';
 import { TicketQueryService } from '../services/ticket-query.service.js';
 import { UpdateTicketStatusDto } from '../dto/update-ticket-status.dto.js';
@@ -97,6 +99,7 @@ export class StaffTicketController {
   }
 
   @Post(':ticketId/messages')
+  @UseGuards(MessageRateLimitGuard)
   @AcceptsAttachments()
   createMessage(
     @CurrentAuth() auth: AuthContext,

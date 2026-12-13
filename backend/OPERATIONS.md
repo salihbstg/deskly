@@ -38,6 +38,11 @@ kurulumda `production` verin; başka bir değer mevcut ekleri okunamaz yapar.
 - **Rate limit bellek içidir ve tek örnek içindir.** Birden fazla örnekte sınır
   örnek sayısıyla çarpılır; merkezi bir sayaç (ör. Redis) olmadan çok örnekli
   üretim kurulumu uygun değildir.
+- Mesaj gönderme route'ları IP yerine şirket, ticket ve gönderen başına
+  dakikalık ve saatlik sınırlanır (değerler `docs/business-rules.md` 6.1).
+  Yetkisiz istekler hak harcamaz; yetkili ama reddedilen (400, 403 engel, 409)
+  istekler harcar. Aşımda `429` ve saniye cinsinden `Retry-After` döner.
+  Sayaçlar yeniden başlatmada sıfırlanır.
 
 ## CORS
 

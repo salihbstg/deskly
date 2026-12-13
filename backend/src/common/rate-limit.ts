@@ -9,6 +9,18 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
+export const tooManyRequests = () =>
+  new HttpException(
+    'Çok fazla istek. Lütfen daha sonra tekrar deneyin.',
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
+
+export interface Limit {
+  key: string;
+  limit: number;
+  windowSeconds: number;
+}
+
 /** Bellek içi sabit pencere sayacı; tek uygulama örneği için geçerlidir. */
 @Injectable()
 export class RateLimitService {
@@ -18,7 +30,31 @@ export class RateLimitService {
   >();
 
   hit(key: string, limit: number, windowSeconds: number): void {
+    if (++this.window(key, windowSeconds, Date.now()).count > limit) {
+      throw tooManyRequests();
+    }
+  }
+
+  /**
+   * Tüm pencerelerde yer varsa hepsini artırıp 0 döner. Yoksa hiçbirini
+   * artırmaz; dolu pencerelerin tamamının açılacağı ana kalan saniyeyi döner.
+   */
+  consume(limits: Limit[]): number {
     const now = Date.now();
+    const windows = limits.map(({ key, limit, windowSeconds }) => ({
+      limit,
+      window: this.window(key, windowSeconds, now),
+    }));
+    const waits = windows
+      .filter(({ limit, window }) => window.count >= limit)
+      .map(({ window }) => window.resetAt - now);
+    if (waits.length) return Math.ceil(Math.max(...waits) / 1000);
+    for (const { window } of windows) window.count++;
+    return 0;
+  }
+
+  /** Geçerli pencere; yoksa veya süresi dolduysa sıfırdan açılır. */
+  private window(key: string, windowSeconds: number, now: number) {
     if (this.windows.size > 10_000) {
       for (const [k, w] of this.windows) {
         if (w.resetAt <= now) this.windows.delete(k);
@@ -29,12 +65,7 @@ export class RateLimitService {
       window = { count: 0, resetAt: now + windowSeconds * 1000 };
       this.windows.set(key, window);
     }
-    if (++window.count > limit) {
-      throw new HttpException(
-        'Çok fazla istek. Lütfen daha sonra tekrar deneyin.',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
+    return window;
   }
 }
 

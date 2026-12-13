@@ -26,6 +26,7 @@ import { TicketAttachment } from './entities/ticket-attachment.entity.js';
 import { TicketMessage } from './entities/ticket-message.entity.js';
 import { TicketStatusHistory } from './entities/ticket-status-history.entity.js';
 import { Ticket } from './entities/ticket.entity.js';
+import { MessageRateLimitGuard } from './message-rate-limit.guard.js';
 
 @Module({
   imports: [
@@ -63,6 +64,7 @@ import { Ticket } from './entities/ticket.entity.js';
     AttachmentService,
     AttachmentCleanupService,
     GuestUploadGuard,
+    MessageRateLimitGuard,
   ],
 })
 export class TicketModule {}

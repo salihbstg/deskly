@@ -42,6 +42,9 @@ interface ErrorResponse {
 - Destek için `requestId`'yi gösterin. İstemci `X-Request-Id` başlığıyla kendi
   UUID'sini gönderebilir; UUID değilse sunucu yenisini üretir.
 
+- Mesaj gönderme route'larındaki `429` yanıtı `Retry-After` header'ı (saniye)
+  taşır; o süre dolmadan yeniden denemeyin.
+
 ## Kodlar
 
 | code                          | HTTP      | Anlamı                                      |
