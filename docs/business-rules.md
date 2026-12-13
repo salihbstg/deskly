@@ -74,13 +74,20 @@ Sistemde dört temel ticket durumu bulunur:
 - Atama işlemi çalışanların mevcut ticket sayılarını dikkate almaz.
 - Ticket sayısı fazla veya az olan çalışanlar atama sırasını etkilemez.
 - Founder otomatik atama havuzuna dahil edilmez.
-- Atama sırasında teknik sorun yaşanırsa çalışanlar ticket'ları kendi aralarında manuel olarak devredebilir. Eş zamanlı atamalara karşı ek koruma şu an için öngörülmemektedir.
-- Çalışan ayrıldığında ticket'ları kalan çalışanlara index yöntemiyle dağıtılır ve ardından çalışan hesabı kapatılır. Atanabilecek çalışan yoksa şirket müşterilere gösterilmez.
+- Atama sırasında teknik sorun yaşanırsa çalışanlar ticket'ları kendi aralarında manuel olarak devredebilir. Aynı şirkette atamayı etkileyen eş zamanlı işlemler (ticket açma, manuel devir ve çalışan ekleme, pasifleştirme, aktifleştirme veya rol değişikliği) şirket kilidiyle sıraya girer. Aynı ticket için eş zamanlı devir istekleri de sırayla işlenir ve son işlenen geçerli olur; "ticket bu sırada başkasına devredildi" uyarısı verilmez. Atanan çalışanı değiştiren her devir atama geçmişine yazılır. İstekteki çalışan o anda ticket'a zaten atanmışsa işlem değişiklik, atama geçmişi kaydı ve bildirim üretmez.
+- Çalışan ayrıldığında ticket'ları kalan çalışanlara index yöntemiyle dağıtılır ve ardından çalışan hesabı kapatılır. Atanabilecek çalışan yoksa ticket'lar atanmamış olarak bekler.
+- Şirket aktif olduğu sürece aktif Employee olmasa da ticket oluşturulabilir; bu ticket'lar atanmamış olarak bekler.
+- Aktif bir Employee kullanılabilir olduğunda (eklenme, yeniden aktifleştirme veya Founder'dan Employee'ye geçiş) `CLOSED` olmayan bekleyen ticket'lar `createdAt` sırasıyla atanır. İlk aktif Employee bekleyenlerin tamamını alır.
+- Sonradan eklenen Employee'ler daha önce atanmış ticket'ların dağılımını değiştirmez.
 
 ### 5.2 Manuel Ticket Devri
 
-- Çalışanlar kendilerine atanmış ticket'ları başka çalışanlara devredebilir.
-- Devir işlemi aynı şirkete bağlı çalışanlar arasında gerçekleştirilir.
+- Aynı şirketteki aktif herhangi bir Employee, şirketin herhangi bir ticket'ını başka bir aktif Employee'ye atayabilir veya üzerine alabilir.
+- Bu işlem için ticket'ın mevcut atanan çalışanı olma şartı yoktur.
+- Founder, Customer ve Guest manuel atama yapamaz.
+- Hedef çalışan aynı şirkette aktif Employee olmalıdır.
+- `CLOSED` ticket'a atama yapılamaz.
+- Aynı çalışan zaten atanmışsa değişiklik, atama geçmişi kaydı ve bildirim oluşmaz.
 - Manuel devir işlemi otomatik atama index'ini değiştirmez.
 
 ### 5.3 Atama Geçmişi

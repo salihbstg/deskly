@@ -8,7 +8,7 @@
 - Kurucu hesabı şirketin root hesabıdır.
 - Çalışan hesaplarını oluşturabilir ve yönetebilir.
 - Şirket ayarlarını yönetebilir.
-- Ticket'ları görüntüleyip kontrol edebilir ve gerektiğinde çalışan yerine süreci devralabilir. Employee ticket'ı founder'a devredemez.
+- Ticket'ları görüntüleyip kontrol edebilir ve gerektiğinde çalışan yerine süreci devralabilir. Employee ticket'ı founder'a devredemez. Founder'ın süreci devralması, ticket atamasını değiştirme veya ticket'ı üzerine alma yetkisi vermez (bkz. 3.2).
 - Platformla doğrudan iletişim kurabilir.
 - İhtiyaç duyması halinde müşteri yönetimi işlemlerini gerçekleştirebilir.
 - Müşteri oluşturabilir, düzenleyebilir ve kısıtlayabilir.
@@ -19,7 +19,7 @@
 - Tüm çalışanlar aynı yetkilere sahiptir.
 - Çalışanlar ticket süreçlerini yönetir.
 - Şirketin müşteri erişim modeli yalnızca şirket içinde müşteri oluşturulmasına izin veriyorsa müşteri oluşturabilir.
-- Ticket'ları kontrol edebilir ve farklı bir müşteriye ticket devredebilir.
+- Ticket'ları kontrol edebilir ve farklı bir çalışana ticket devredebilir.
 - Şirketin geçmiş tüm ticket'larını görüntüleyebilir.
 - Müşterilere kısıtlama uygulayabilir.
 - Müşteri hesaplarının kim tarafından oluşturulduğu kayıt altında tutulur.
@@ -68,13 +68,20 @@
 - Ticket sayısı az veya fazla olan çalışanlar atama sırasını etkilemez.
 - Her şirketin otomatik atama index'i birbirinden bağımsızdır.
 - Founder otomatik ticket atama havuzuna dahil edilmez.
-- Atama sırasında teknik sorun olursa çalışanlar ticket'ları kendi aralarında devrederek çözebilir. Eş zamanlı işlemler için ek koruma şu an kapsamda değildir.
-- Çalışan ayrıldığında ticket'ları kalan çalışanlara index yöntemiyle dağıtılır, sonra hesabı kapatılır. Atanabilir çalışan yoksa şirket müşterilere gösterilmez.
+- Atama sırasında teknik sorun olursa çalışanlar ticket'ları kendi aralarında devrederek çözebilir. Aynı şirkette atamayı etkileyen eş zamanlı işlemler (ticket açma, manuel devir ve çalışan ekleme, pasifleştirme, aktifleştirme veya rol değişikliği) birbirini bekleyerek sırayla işlenir. Aynı ticket için eş zamanlı devir istekleri de sırayla işlenir ve son işlenen geçerli olur; "ticket bu sırada başkasına devredildi" uyarısı verilmez. Atanan çalışanı değiştiren her devir atama geçmişine yazılır. İstekteki çalışan o anda ticket'a zaten atanmışsa işlem değişiklik, atama geçmişi kaydı ve bildirim üretmez.
+- Çalışan ayrıldığında ticket'ları kalan çalışanlara index yöntemiyle dağıtılır, sonra hesabı kapatılır. Atanabilir çalışan yoksa ticket'lar atanmamış olarak bekler.
+- Şirket aktif olduğu sürece aktif Employee olmasa da ticket oluşturulabilir; bu ticket'lar atanmamış olarak bekler.
+- Aktif bir Employee kullanılabilir olduğunda (eklenme, yeniden aktifleştirme veya Founder'dan Employee'ye geçiş) `CLOSED` olmayan bekleyen ticket'lar `createdAt` sırasıyla atanır. İlk aktif Employee bekleyenlerin tamamını alır.
+- Sonradan eklenen Employee'ler daha önce atanmış ticket'ların dağılımını değiştirmez.
 
 ### 3.2 Manual Ticket Transfer
 
-- Çalışanlar kendilerine atanmış ticket'ları başka çalışanlara devredebilir.
-- Ticket devri aynı şirkete bağlı çalışanlar arasında gerçekleştirilir.
+- Aynı şirketteki aktif herhangi bir Employee, şirketin herhangi bir ticket'ını başka bir aktif Employee'ye atayabilir veya üzerine alabilir.
+- Bu işlem için ticket'ın mevcut atanan çalışanı olma şartı yoktur.
+- Founder, Customer ve Guest manuel atama yapamaz.
+- Hedef çalışan aynı şirkette aktif Employee olmalıdır.
+- `CLOSED` ticket'a atama yapılamaz.
+- Aynı çalışan zaten atanmışsa değişiklik, atama geçmişi kaydı ve bildirim oluşmaz.
 - Devir işlemi manuel olarak yapılır.
 - Devir işlemi; atamayı gerçekleştiren çalışan, önceki çalışan, yeni çalışan ve işlem tarihiyle birlikte kayıt altında tutulur.
 - Manuel devir işlemi otomatik atama index'ini değiştirmez.
