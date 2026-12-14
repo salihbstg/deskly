@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { Loader2, Send } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { ChangeEvent, ReactNode } from 'react'
 import { useController, useForm } from 'react-hook-form'
 
 import { FormError } from '@/components/shared/form-error'
@@ -47,6 +47,8 @@ interface MessageFormProps {
   submit: (content: string, files: File[]) => Promise<unknown>
   /** Gönderimden sonra ticket verilerini yeniler. */
   refresh: () => Promise<unknown>
+  /** Yazılan metin değiştikçe (ve gönderilince boş olarak) çağrılır. */
+  onDraftChange?: (text: string) => void
   /** Doluysa talep mesaj almaz; yazılmış taslak yine de gösterilir. */
   closed?: ReactNode
 }
@@ -55,6 +57,7 @@ export function MessageForm({
   attachments,
   submit,
   refresh,
+  onDraftChange,
   closed,
 }: MessageFormProps) {
   // React Hook Form formState'i yerinde değiştirir; derleyici önbelleğe almasın.
@@ -82,6 +85,7 @@ export function MessageForm({
       submit(content, files),
     onSuccess: () => {
       reset()
+      onDraftChange?.('')
       return refresh()
     },
     // Ticket kapanmış olabilir veya mesaj yine de kaydedilmiş olabilir.
@@ -131,7 +135,10 @@ export function MessageForm({
           maxLength={10_000}
           aria-invalid={!!errors.content}
           aria-describedby={errors.content ? 'reply-error' : undefined}
-          {...register('content')}
+          {...register('content', {
+            onChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
+              onDraftChange?.(event.target.value),
+          })}
         />
         {errors.content && (
           <p id="reply-error" className="text-sm text-destructive">

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
+import { sessionClients } from '@/features/auth/clients'
 import { sessionStore } from '@/features/auth/session-store'
 import { renderApp } from '@/test/render-app'
 import {
@@ -281,7 +282,7 @@ describe('yeni talep sonrası', () => {
       await screen.findByRole('link', { name: 'Taleplerime git' }),
     )
 
-    await userEvent.click(screen.getByRole('link', { name: 'Ana sayfa' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Deskly' }))
     expect(await screen.findByText('Yeni açılan talep')).toBeVisible()
     expect(screen.queryByText('Eski talep')).toBeNull()
   })
@@ -313,21 +314,59 @@ describe('misafir', () => {
   const link = () =>
     screen.queryByRole('link', { name: /yeni erişim bağlantısı/ })
 
-  it('kapalı talebe mesajda erişimi bitirir ve nedenini söyler', async () => {
+  const unsent = () => screen.queryByLabelText('Gönderilemeyen mesajınız')
+
+  // 401: gerçek backend yanıtı; 409: kapanma ile gönderim aynı ana denk gelirse.
+  it.each([401, 409])('kapalı talep (%i): taslağı korur', async (status) => {
     mockRequester()
-    mockSend(() => apiError(409, 'TICKET_CLOSED'))
+    mockSend(() => apiError(status, 'TICKET_CLOSED'))
     const router = open('/guest', 'guest')
 
     await userEvent.type(await reply(), 'Merhaba')
     await userEvent.click(send())
 
     expect(await screen.findByText(CLOSED_TEXT)).toBeVisible()
+    expect(screen.getByText('Kapatılan talebe mesaj gönderemezsiniz.')).toBeVisible()
+    expect(unsent()).toHaveValue('Merhaba')
+    expect(unsent()).toHaveAttribute('readonly')
+    expect(screen.queryByRole('button', { name: 'Gönder' })).toBeNull()
+    expect(screen.queryByText('Faturam yanlış görünüyor.')).toBeNull()
     expect(sessionStore.peek('guest')).toBeNull()
     expect(router.state.location.pathname).toBe('/guest/ticket')
     expect(link()).toBeNull()
     expect(
       screen.getByRole('link', { name: 'Destek portalına dön' }),
     ).toBeVisible()
+  })
+
+  it('gönderilmeden kapanan talepte de taslak kalır', async () => {
+    mockRequester()
+    open('/guest', 'guest')
+    await userEvent.type(await reply(), 'Yarım kalan')
+    server.use(
+      http.get('*/api/my/tickets/:id', () => apiError(401, 'TICKET_CLOSED')),
+    )
+
+    await act(() => sessionClients.guest.get('/my/tickets/t1').catch(() => {}))
+
+    expect(await screen.findByText(CLOSED_TEXT)).toBeVisible()
+    expect(unsent()).toHaveValue('Yarım kalan')
+  })
+
+  it('gönderilen mesaj taslak olarak kalmaz; yeni oturum taslağı siler', async () => {
+    mockRequester()
+    mockSend(created)
+    open('/guest', 'guest')
+
+    await userEvent.type(await reply(), 'Gitti')
+    expect(sessionStore.guestDraft()).toBe('Gitti')
+    await userEvent.click(send())
+    await screen.findByText('Mesaj gönderildi.')
+    expect(sessionStore.guestDraft()).toBe('')
+
+    sessionStore.keepGuestDraft('eski')
+    act(() => void signIn('guest', makeToken('guest', { sub: 't2' })))
+    expect(sessionStore.guestDraft()).toBe('')
   })
 
   it('genel 401 için kapalı olduğunu iddia etmez', async () => {

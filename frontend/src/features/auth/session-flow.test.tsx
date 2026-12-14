@@ -35,7 +35,7 @@ describe('oturum ve guard', () => {
   })
 
   it.each([
-    ['staff', '/app', 'Panel', principals.staff()],
+    ['staff', '/app', 'Genel Bakış', principals.staff()],
     ['customer', '/portal/tickets', 'Taleplerim', principals.customer()],
     ['guest', '/guest/ticket', 'Destek talebiniz', principals.guest()],
   ] as const)(
@@ -50,13 +50,13 @@ describe('oturum ve guard', () => {
     },
   )
 
-  it('Founder ekip ve ayarlar menüsünü görür', async () => {
+  it('Founder çalışan ve ayar menülerini görür', async () => {
     signIn('staff')
     mockMe(json(principals.staff('FOUNDER')))
     renderApp('/app/team')
 
-    expect(await heading('Ekip')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Ayarlar' })).toBeInTheDocument()
+    expect(await heading('Çalışanlar')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Şirket Ayarları' })).toBeInTheDocument()
   })
 
   it('Employee founder sayfasını göremez ama oturumu kapanmaz', async () => {
@@ -65,7 +65,7 @@ describe('oturum ve guard', () => {
     renderApp('/app/settings')
 
     expect(await screen.findByText('Bu sayfaya yetkiniz yok')).toBeVisible()
-    expect(screen.queryByRole('link', { name: 'Ekip' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Çalışanlar' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Talepler' })).toBeInTheDocument()
     expect(sessionStore.getToken('staff')).toBe(token)
   })
@@ -111,7 +111,7 @@ describe('oturum ve guard', () => {
       await userEvent.click(
         screen.getByRole('button', { name: 'Tekrar dene' }),
       )
-      expect(await heading('Panel')).toBeInTheDocument()
+      expect(await heading('Genel Bakış')).toBeInTheDocument()
     },
   )
 
@@ -141,7 +141,7 @@ describe('oturum ve guard', () => {
     signIn('staff', makeToken('staff', { exp }))
     mockMe(json(principals.staff()))
     renderApp('/app')
-    expect(await heading('Panel')).toBeInTheDocument()
+    expect(await heading('Genel Bakış')).toBeInTheDocument()
 
     expect(
       await screen.findByRole(
@@ -181,8 +181,8 @@ describe('oturum ve guard', () => {
     signIn('staff')
     const customer = signIn('customer')
     mockMe(json(principals.staff()))
-    const router = renderApp('/app/customers')
-    await heading('Müşteriler')
+    const router = renderApp('/app/account')
+    await heading('Hesabım')
 
     await userEvent.click(screen.getByRole('button', { name: 'Çıkış yap' }))
 

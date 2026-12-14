@@ -2,7 +2,17 @@
 
 Deskly müşteri destek platformunun web arayüzü: React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, React Router, TanStack Query.
 
-**Durum:** oturum, giriş bağlantısı, talep oluşturma, personel talep ekranları, müşteri portalı (`/portal`) ve misafir görünümü (`/guest`) hazır. Personelin yönetim sayfaları (müşteriler, engellenen adresler, ekip, kategoriler, ayarlar) ve şirket kaydı henüz geçici sayfadır.
+**Durum:** anasayfa (`/`), şirket kaydı (`/register`), giriş yönlendirme (`/login`), personel paneli (`/app`), müşteri portalı (`/portal`) ve misafir görünümü (`/guest`) hazır. Kurucu ve çalışan müşterileri (`/app/customers`) ve engellenen adresleri (`/app/blocked-emails`) yönetir. Müşteri ayrıntısındaki salt okunur talep geçmişi `GET /tickets?customerId=` kullanır; bu filtreyi tanımayan eski bir backend filtreyi yok sayar, bu yüzden önce backend yayınlanmalıdır.
+
+| Kullanıcı | Menü |
+| --- | --- |
+| Ziyaretçi | Anasayfa, Giriş yap, Şirket oluştur |
+| Kurucu | Genel Bakış, Talepler, Müşteriler, Engellenen adresler, Çalışanlar, Kategoriler, Şirket Ayarları, Hesabım |
+| Çalışan | Genel Bakış, Talepler, Müşteriler, Engellenen adresler, Hesabım |
+| Müşteri | Destek Taleplerim, Yeni talep, Hesabım |
+| Misafir | Yalnızca kendi talebi ve "Erişimi sonlandır" |
+
+Giriş şirkete özeldir (`/c/:companyId/...`). Backend'de e-postadan şirket bulan bir uç olmadığından `/login` portal adresini ister.
 
 ## Gereksinim
 
@@ -51,7 +61,7 @@ Backend'de global prefix yoktur. Geliştirmede Vite, `/api/...` isteğini `/api`
 ## Oturum
 
 - Üç ayrı oturum: `deskly.token.staff`, `.customer`, `.guest` (`localStorage`). Token'a yalnızca `features/auth/session-store.ts` erişir; loglanmaz.
-- Kimlikli istekler `sessionClients.<tür>` ile yapılır. Token gönderilen istek `401` alırsa ve depodaki token hâlâ aynıysa yalnızca o oturum kapanır. `403` oturumu kapatmaz.
+- Kimlikli istekler `sessionClients.<tür>` ile yapılır. Token gönderilen istek `401` alırsa ve depodaki token hâlâ aynıysa yalnızca o oturum kapanır. `403` oturumu kapatmaz. Misafirde `401 TICKET_CLOSED` giriş sayfasına yönlendirmez: kapanma bildirilir ve gönderilemeyen metin salt okunur gösterilir (yalnızca bellekte tutulur).
 - Kimlikli query anahtarları `sessionKey(<tür>)` ile başlamalıdır; token değişince bu cache silinir.
 - Route koruması `RequireSession` ve `RequireStaffRole` iledir. Bu yalnızca arayüz kolaylığıdır; yetkiyi backend uygular.
 - E-posta bağlantısındaki `#` parametreleri belleğe alınıp adresten silinir; token yalnızca düğmeye basılınca tüketilir.

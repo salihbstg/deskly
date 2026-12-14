@@ -87,6 +87,9 @@ export function TicketConversation({
         </p>
       )}
       <MessageForm
+        onDraftChange={
+          type === 'guest' ? sessionStore.keepGuestDraft : undefined
+        }
         attachments={messages.data.flatMap((message) => message.attachments)}
         submit={async (content, files) => {
           const token = sessionStore.peek(type)

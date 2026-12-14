@@ -9,6 +9,12 @@ const companyKey = (type: SessionType) => `deskly.company.${type}`
 const guestEndKey = 'deskly.ended.guest'
 export type GuestEndReason = 'closed' | 'revoked'
 
+/**
+ * Misafirin gönderemediği metin. Yalnızca bellektedir: erişim bitip ekran
+ * değişince kaybolmasın diye tutulur.
+ */
+let guestDraft = ''
+
 type Listener = (type: SessionType) => void
 
 const listeners = new Set<Listener>()
@@ -44,7 +50,10 @@ export const sessionStore = {
   /** Kullanıcının isteğiyle çıkış; guard bunun için dönüş yolu kaydetmez. */
   signOut(type: SessionType) {
     signedOut.add(type)
-    if (type === 'guest') localStorage.removeItem(guestEndKey)
+    if (type === 'guest') {
+      localStorage.removeItem(guestEndKey)
+      guestDraft = ''
+    }
     clear(type)
   },
 
@@ -73,7 +82,10 @@ export const sessionStore = {
       )
     }
     signedOut.delete(type)
-    if (type === 'guest') localStorage.removeItem(guestEndKey)
+    if (type === 'guest') {
+      localStorage.removeItem(guestEndKey)
+      guestDraft = ''
+    }
     localStorage.setItem(companyKey(type), claims.companyId)
     localStorage.setItem(tokenKey(type), token)
     notify(type)
@@ -92,7 +104,21 @@ export const sessionStore = {
 
   guestEndReason: () => read(guestEndKey) as GuestEndReason | null,
 
+  keepGuestDraft(text: string) {
+    guestDraft = text
+  },
+  guestDraft: () => guestDraft,
+
   lastCompanyId: (type: SessionType) => read(companyKey(type)),
+
+  /** Oturum açılmadan da (ör. kayıt sonrası) giriş sayfası bulunabilsin. */
+  rememberCompany(type: SessionType, companyId: string) {
+    try {
+      localStorage.setItem(companyKey(type), companyId)
+    } catch {
+      // Yalnızca kolaylık bilgisidir.
+    }
+  },
 
   /** Bu sekmedeki ve diğer sekmelerdeki değişiklikleri bildirir. */
   subscribe(listener: Listener) {

@@ -1,20 +1,25 @@
 import { apiBaseUrl } from '@/lib/api/api'
 import { createApiClient } from '@/lib/api/client'
 
-import { sessionStore } from './session-store'
+import { sessionStore, type GuestEndReason } from './session-store'
 import type { SessionType } from './types'
+
+const GUEST_END_REASONS: Partial<Record<string, GuestEndReason>> = {
+  TICKET_CLOSED: 'closed',
+  UNAUTHORIZED: 'revoked',
+}
 
 const createSessionClient = (type: SessionType) =>
   createApiClient({
     baseUrl: apiBaseUrl,
     getToken: () => sessionStore.getToken(type),
-    // Misafirde TOKEN_EXPIRED ve INVALID_TOKEN dışındaki 401, erişimin
-    // sunucuda sonlandırıldığını gösterir; hangi nedenle olduğunu söylemez.
+    // Misafirde 401 TICKET_CLOSED kapanmayı, UNAUTHORIZED ise nedeni
+    // bildirilmeyen bir sonlanmayı gösterir.
     onUnauthorized: (token, code) =>
       sessionStore.clearIfCurrent(
         type,
         token,
-        type === 'guest' && code === 'UNAUTHORIZED' ? 'revoked' : undefined,
+        type === 'guest' ? GUEST_END_REASONS[code] : undefined,
       ),
   })
 

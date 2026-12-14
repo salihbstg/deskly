@@ -2,6 +2,8 @@ import { Lock } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { EmptyState } from '@/components/shared/empty-state'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 
 import { sessionStore, type GuestEndReason } from './session-store'
 import { signInPath } from './sign-in-path'
@@ -11,9 +13,11 @@ const linkClass = 'font-medium text-primary underline underline-offset-4'
 export default function GuestAccessEnded({ reason }: { reason: GuestEndReason }) {
   const companyId = sessionStore.lastCompanyId('guest')
   const closed = reason === 'closed'
+  const draft = sessionStore.guestDraft()
 
   return (
-    <main className="p-6" role="alert">
+    <main className="space-y-4 p-6">
+      <div role="alert">
       <EmptyState
         icon={Lock}
         title={
@@ -23,7 +27,7 @@ export default function GuestAccessEnded({ reason }: { reason: GuestEndReason })
         }
         description={
           closed
-            ? undefined
+            ? 'Kapatılan talebe mesaj gönderemezsiniz.'
             : 'Talep kapatılmış veya e-posta adresi değiştirilmiş olabilir.'
         }
         action={
@@ -44,6 +48,13 @@ export default function GuestAccessEnded({ reason }: { reason: GuestEndReason })
           )
         }
       />
+      </div>
+      {draft && (
+        <div className="space-y-2">
+          <Label htmlFor="unsent">Gönderilemeyen mesajınız</Label>
+          <Textarea id="unsent" readOnly rows={5} value={draft} />
+        </div>
+      )}
     </main>
   )
 }

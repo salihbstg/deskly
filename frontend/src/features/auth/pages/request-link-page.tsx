@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 
 import { FormError } from '@/components/shared/form-error'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { CompanyPage } from '@/features/company/company-page'
 import { ApiError } from '@/lib/api/api-error'
+import { emailSchema } from '@/lib/form'
 import { useSingleFlight } from '@/lib/use-single-flight'
 import * as z from '@/lib/zod'
 
@@ -60,14 +61,7 @@ const PAGES: Record<
   },
 }
 
-// Ayrıntılı doğrulama backend'dedir.
-const schema = z.object({
-  email: z
-    .string()
-    .trim()
-    .max(254, 'E-posta adresi en fazla 254 karakter olabilir.')
-    .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Geçerli bir e-posta adresi giriniz.'),
-})
+const schema = z.object({ email: emailSchema })
 
 export function RequestLinkPage({ kind }: { kind: LinkKind }) {
   const { companyId = '' } = useParams()
@@ -124,6 +118,8 @@ function RequestLinkForm({
   // React Hook Form formState'i yerinde değiştirir; derleyici önbelleğe almasın.
   'use no memo'
   const { description, submit, validity } = PAGES[kind]
+  // Kayıt sonrası kurucunun adresi yeniden yazdırılmaz.
+  const state = useLocation().state as { email?: unknown } | null
   const {
     register,
     handleSubmit,
@@ -131,7 +127,9 @@ function RequestLinkForm({
     formState: { errors },
   } = useForm({
     resolver: zodResolver(schema),
-    defaultValues: { email: '' },
+    defaultValues: {
+      email: typeof state?.email === 'string' ? state.email : '',
+    },
   })
   const mutation = useMutation({
     mutationFn: (email: string) => requestLink(kind, companyId, email),

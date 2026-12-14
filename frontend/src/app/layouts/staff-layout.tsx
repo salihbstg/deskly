@@ -1,5 +1,6 @@
 import {
   Ban,
+  CircleUser,
   LayoutDashboard,
   Menu,
   Settings,
@@ -9,7 +10,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet } from 'react-router'
 
 import { SkipLink } from '@/app/layouts/skip-link'
 import { AppLogo } from '@/components/shared/app-logo'
@@ -25,13 +26,19 @@ import { SignOutButton } from '@/features/auth/sign-out-button'
 import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
-  { to: '/app', label: 'Panel', icon: LayoutDashboard, end: true },
+  { to: '/app', label: 'Genel Bakış', icon: LayoutDashboard, end: true },
   { to: '/app/tickets', label: 'Talepler', icon: Ticket },
   { to: '/app/customers', label: 'Müşteriler', icon: Users },
   { to: '/app/blocked-emails', label: 'Engellenen adresler', icon: Ban },
-  { to: '/app/team', label: 'Ekip', icon: UsersRound, founderOnly: true },
-  { to: '/app/categories', label: 'Kategoriler', icon: Tags },
-  { to: '/app/settings', label: 'Ayarlar', icon: Settings, founderOnly: true },
+  { to: '/app/team', label: 'Çalışanlar', icon: UsersRound, founderOnly: true },
+  { to: '/app/categories', label: 'Kategoriler', icon: Tags, founderOnly: true },
+  {
+    to: '/app/settings',
+    label: 'Şirket Ayarları',
+    icon: Settings,
+    founderOnly: true,
+  },
+  { to: '/app/account', label: 'Hesabım', icon: CircleUser },
 ]
 
 function StaffNav({ onNavigate }: { onNavigate?: () => void }) {
@@ -83,7 +90,9 @@ export function StaffLayout() {
       <aside className="hidden border-r bg-muted/40 lg:block">
         <div className="sticky top-0">
           <div className="flex h-14 items-center border-b px-6">
-            <AppLogo />
+            <Link to="/app" className="rounded-md">
+              <AppLogo />
+            </Link>
           </div>
           <StaffNav />
         </div>

@@ -3,9 +3,7 @@ import { Navigate, type RouteObject } from 'react-router'
 import { GuestLayout } from '@/app/layouts/guest-layout'
 import { PortalLayout } from '@/app/layouts/portal-layout'
 import { PublicLayout } from '@/app/layouts/public-layout'
-import { StaffLayout } from '@/app/layouts/staff-layout'
 import { NotFoundPage } from '@/app/router/not-found-page'
-import { PlaceholderPage } from '@/app/router/placeholder-page'
 import { RouteError } from '@/app/router/route-error'
 import { LoadingState } from '@/components/shared/loading-state'
 import { TicketLinkPage } from '@/features/auth/pages/ticket-link-page'
@@ -15,11 +13,6 @@ import {
   RequireStaffRole,
 } from '@/features/auth/require-session'
 import { CompanyHomePage } from '@/features/company/pages/company-home-page'
-
-const page = (path: string, title: string): RouteObject => ({
-  path,
-  element: <PlaceholderPage title={title} />,
-})
 
 // Form kütüphanelerini kullanan sayfalar ana paketi büyütmesin diye ayrı yüklenir.
 const requestLinkPage = (path: string, kind: LinkKind): RouteObject => ({
@@ -53,10 +46,31 @@ export const routes: RouteObject[] = [
     HydrateFallback: LoadingState,
     children: [
       {
+        path: '/',
+        lazy: async () => {
+          const { HomePage } = await import('@/features/marketing/home-page')
+          return { Component: HomePage }
+        },
+      },
+      {
         element: <PublicLayout />,
         children: [
-          page('/', 'Deskly'),
-          page('/register', 'Şirket kaydı'),
+          {
+            path: '/register',
+            lazy: async () => {
+              const { RegisterPage } =
+                await import('@/features/company/pages/register-page')
+              return { Component: RegisterPage }
+            },
+          },
+          {
+            path: '/login',
+            lazy: async () => {
+              const { LoginPage } =
+                await import('@/features/auth/pages/login-page')
+              return { Component: LoginPage }
+            },
+          },
           {
             path: '/auth/verify',
             lazy: async () => {
@@ -103,11 +117,17 @@ export const routes: RouteObject[] = [
       },
       {
         path: '/app',
-        element: (
-          <RequireSession type="staff">
-            <StaffLayout />
-          </RequireSession>
-        ),
+        // Personel menüsü public ziyaretçinin paketine girmez.
+        lazy: async () => {
+          const { StaffLayout } = await import('@/app/layouts/staff-layout')
+          return {
+            element: (
+              <RequireSession type="staff">
+                <StaffLayout />
+              </RequireSession>
+            ),
+          }
+        },
         children: [
           {
             index: true,
@@ -133,13 +153,69 @@ export const routes: RouteObject[] = [
               return { Component: StaffTicketPage }
             },
           },
-          page('customers', 'Müşteriler'),
-          page('customers/:customerId', 'Müşteri ayrıntısı'),
-          page('blocked-emails', 'Engellenen adresler'),
-          page('categories', 'Kategoriler'),
+          {
+            path: 'customers',
+            lazy: async () => {
+              const { CustomersPage } =
+                await import('@/features/customers/customers-page')
+              return { Component: CustomersPage }
+            },
+          },
+          {
+            path: 'customers/:customerId',
+            lazy: async () => {
+              const { CustomerPage } =
+                await import('@/features/customers/customer-page')
+              return { Component: CustomerPage }
+            },
+          },
+          {
+            path: 'blocked-emails',
+            lazy: async () => {
+              const { BlockedEmailsPage } =
+                await import('@/features/customers/blocked-emails-page')
+              return { Component: BlockedEmailsPage }
+            },
+          },
+          {
+            path: 'account',
+            lazy: async () => {
+              const { StaffAccountPage } =
+                await import('@/features/auth/pages/account-page')
+              return { Component: StaffAccountPage }
+            },
+          },
           {
             element: <RequireStaffRole role="FOUNDER" />,
-            children: [page('team', 'Ekip'), page('settings', 'Ayarlar')],
+            children: [
+              {
+                path: 'team',
+                lazy: async () => {
+                  const { TeamPage } = await import('@/features/team/team-page')
+                  return { Component: TeamPage }
+                },
+              },
+              {
+                path: 'categories',
+                lazy: async () => {
+                  const { CategoriesPage } =
+                    await import('@/features/categories/categories-page')
+                  return { Component: CategoriesPage }
+                },
+              },
+              {
+                path: 'settings',
+                lazy: async () => {
+                  const { SettingsPage } =
+                    await import('@/features/company/pages/settings-page')
+                  return { Component: SettingsPage }
+                },
+              },
+            ],
+          },
+          {
+            path: '*',
+            element: <NotFoundPage to="/app" label="Genel Bakış'a dön" />,
           },
         ],
       },
@@ -168,6 +244,14 @@ export const routes: RouteObject[] = [
             },
           },
           {
+            path: 'account',
+            lazy: async () => {
+              const { CustomerAccountPage } =
+                await import('@/features/auth/pages/account-page')
+              return { Component: CustomerAccountPage }
+            },
+          },
+          {
             path: 'tickets/new',
             lazy: async () => {
               const { PortalNewTicketPage } =
@@ -182,6 +266,12 @@ export const routes: RouteObject[] = [
                 await import('@/features/tickets/requester/pages/portal-ticket-page')
               return { Component: PortalTicketPage }
             },
+          },
+          {
+            path: '*',
+            element: (
+              <NotFoundPage to="/portal" label="Destek taleplerime dön" />
+            ),
           },
         ],
       },

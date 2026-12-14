@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
 import { describe, expect, it } from 'vitest'
@@ -36,8 +36,9 @@ const heading = (name: string) =>
 
 describe('route haritası', () => {
   it.each([
-    ['/', 'Deskly'],
-    ['/register', 'Şirket kaydı'],
+    ['/', 'Müşteri desteğinizi tek yerden yönetin'],
+    ['/register', 'Şirket oluştur'],
+    ['/login', 'Giriş yap'],
     ['/auth/verify', 'Giriş doğrulama'],
     ['/ticket-access', 'Talep erişimi'],
     ['/tickets/new', 'Yeni destek talebi'],
@@ -49,7 +50,7 @@ describe('route haritası', () => {
     ['/c/abc/access', 'Erişim bağlantısı'],
     // Oturum yokken müşteri girişine yönlenir.
     ['/c/abc/tickets/1', 'Müşteri girişi'],
-    ['/app', 'Panel'],
+    ['/app', 'Genel Bakış'],
     ['/app/tickets', 'Talepler'],
     [`/app/tickets/${TICKET_ID}`, 'Fatura hatası'],
     ['/portal/tickets/new', 'Yeni talep'],
@@ -80,7 +81,9 @@ describe('route haritası', () => {
     await userEvent.click(
       dialog.querySelector<HTMLAnchorElement>('a[href="/app/team"]')!,
     )
-    expect(router.state.location.pathname).toBe('/app/team')
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/app/team'),
+    )
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

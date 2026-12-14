@@ -44,7 +44,7 @@ const button = (name: string) => screen.findByRole('button', { name })
 
 describe('e-posta bağlantıları', () => {
   it.each([
-    ['staff', '/auth/staff/sessions', 'Panel'],
+    ['staff', '/auth/staff/sessions', 'Genel Bakış'],
     ['customer', '/auth/customer/sessions', 'Merhaba, Ada Lovelace'],
   ] as const)(
     '%s bağlantısı yalnızca düğmeyle ve bir kez tüketilir',

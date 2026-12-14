@@ -13,11 +13,13 @@ import type { SessionType } from './types'
 export function SignOutButton({
   type,
   compact = false,
+  label = 'Çıkış yap',
   className,
 }: {
   type: SessionType
   /** Dar ekranda yalnızca ikon (metin ekran okuyucuda kalır). */
   compact?: boolean
+  label?: string
   className?: string
 }) {
   // Yönlendirmeyi, oturumun kapandığını gören guard yapar.
@@ -34,7 +36,7 @@ export function SignOutButton({
       onClick={signOut}
     >
       <LogOut aria-hidden="true" />
-      <span className={cn(compact && 'max-sm:sr-only')}>Çıkış yap</span>
+      <span className={cn(compact && 'max-sm:sr-only')}>{label}</span>
     </Button>
   )
 }

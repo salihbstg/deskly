@@ -37,3 +37,11 @@ export interface PublicCategory {
   id: string
   name: string
 }
+
+/** GET/PATCH /companies/:id (yalnızca Founder). */
+export type Company = Omit<CreatedCompany, 'founder'>
+
+export type CompanySettings = Pick<
+  Company,
+  'name' | 'customerAccessMode' | 'autoCloseHours'
+>

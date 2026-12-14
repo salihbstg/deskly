@@ -114,6 +114,8 @@ export type TicketFilters = {
   categoryId?: string
   /** UUID veya atanmamışlar için "none". */
   assigneeId?: string
+  /** Yalnızca bu müşteri hesabına bağlı talepler. */
+  customerId?: string
   subject?: string
   email?: string
   createdFrom?: string

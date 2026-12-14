@@ -1,5 +1,5 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { UserX } from 'lucide-react'
+import { Ticket, UserX, UsersRound, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { EmptyState } from '@/components/shared/empty-state'
@@ -11,7 +11,7 @@ import { useStaffPrincipal } from '@/features/auth/principal'
 
 import { STATUS_VALUES, TICKET_STATUSES } from '../../status'
 import type { TicketFilters } from '../../types'
-import { ticketListQuery } from '../queries'
+import { employeesQuery, ticketListQuery } from '../queries'
 import { QueryError } from '../../query-error'
 import { TicketList } from '../ticket-list'
 
@@ -20,6 +20,7 @@ export function StaffDashboardPage() {
   const founder = role === 'FOUNDER'
   // İstatistik endpoint'i yoktur; sayılar listenin meta.total değeridir.
   const cards = [
+    { label: 'Toplam talep', icon: Ticket, query: {} as Record<string, string> },
     ...STATUS_VALUES.map((status) => ({
       label: TICKET_STATUSES[status].label,
       icon: TICKET_STATUSES[status].icon,
@@ -40,12 +41,16 @@ export function StaffDashboardPage() {
       ticketListQuery({ ...(query as TicketFilters), limit: 1 }),
     ),
   })
-  const failed = counts.find((count) => count.isError)
+  const employees = useQuery({
+    ...employeesQuery('FOUNDER'),
+    enabled: founder,
+  })
+  const failed = [...counts, employees].find((count) => count.isError)
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Panel"
+        title="Genel Bakış"
         description={
           founder
             ? 'Şirketinizin destek talepleri (salt okunur).'
@@ -61,33 +66,33 @@ export function StaffDashboardPage() {
       {failed ? (
         <QueryError
           error={failed.error!}
-          onRetry={() => counts.forEach((count) => void count.refetch())}
+          onRetry={() => {
+            counts.forEach((count) => void count.refetch())
+            if (founder) void employees.refetch()
+          }}
         />
       ) : (
         <ul
           aria-label="Talep sayıları"
           className="grid grid-cols-2 gap-3 lg:grid-cols-4"
         >
-          {cards.map(({ label, icon: Icon, query }, index) => (
-            <li key={label}>
-              <Link
-                to={`/app/tickets?${new URLSearchParams(query)}`}
-                className="block h-full space-y-2 rounded-lg border p-4 transition-colors hover:bg-accent"
-              >
-                <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Icon aria-hidden="true" className="size-4 shrink-0" />
-                  {label}
-                </span>
-                {counts[index].data ? (
-                  <span className="block text-2xl font-semibold tabular-nums">
-                    {counts[index].data.meta.total}
-                  </span>
-                ) : (
-                  <Skeleton className="h-8 w-12" />
-                )}
-              </Link>
-            </li>
+          {cards.map(({ label, icon, query }, index) => (
+            <Stat
+              key={label}
+              label={label}
+              icon={icon}
+              to={`/app/tickets?${new URLSearchParams(query)}`}
+              value={counts[index].data?.meta.total}
+            />
           ))}
+          {founder && (
+            <Stat
+              label="Aktif çalışan"
+              icon={UsersRound}
+              to="/app/team"
+              value={employees.data?.length}
+            />
+          )}
         </ul>
       )}
 
@@ -104,6 +109,39 @@ export function StaffDashboardPage() {
         empty="Henüz talep yok"
       />
     </div>
+  )
+}
+
+function Stat({
+  label,
+  icon: Icon,
+  to,
+  value,
+}: {
+  label: string
+  icon: LucideIcon
+  to: string
+  value: number | undefined
+}) {
+  return (
+    <li>
+      <Link
+        to={to}
+        className="block h-full space-y-2 rounded-lg border p-4 transition-colors hover:bg-accent"
+      >
+        <span className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Icon aria-hidden="true" className="size-4 shrink-0" />
+          {label}
+        </span>
+        {value === undefined ? (
+          <Skeleton className="h-8 w-12" />
+        ) : (
+          <span className="block text-2xl font-semibold tabular-nums">
+            {value}
+          </span>
+        )}
+      </Link>
+    </li>
   )
 }
 

@@ -1,10 +1,11 @@
 import { Lock } from 'lucide-react'
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
 import { LoadingState } from '@/components/shared/loading-state'
+import { Button } from '@/components/ui/button'
 import { ApiError } from '@/lib/api/api-error'
 
 import { PrincipalContext, useStaffPrincipal } from './principal'
@@ -103,6 +104,11 @@ export function RequireStaffRole({ role }: { role: StaffRole }) {
       icon={Lock}
       title="Bu sayfaya yetkiniz yok"
       description="Bu işlemi yalnızca şirket kurucusu yapabilir."
+      action={
+        <Button asChild variant="outline">
+          <Link to="/app">Genel Bakış'a dön</Link>
+        </Button>
+      }
     />
   )
 }
