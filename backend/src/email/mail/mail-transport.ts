@@ -16,6 +16,8 @@ export interface MailTransport {
 export const MAIL_TRANSPORT = Symbol('MAIL_TRANSPORT');
 
 export class ResendTransport implements MailTransport {
+  private readonly logger = new Logger(ResendTransport.name);
+
   constructor(
     private readonly client: Pick<Resend, 'emails'>,
     private readonly from: string,
@@ -23,10 +25,12 @@ export class ResendTransport implements MailTransport {
 
   async send(message: MailMessage, idempotencyKey?: string): Promise<void> {
     const payload = { from: this.from, ...message };
-    const { error } = idempotencyKey
+    const { data, error } = idempotencyKey
       ? await this.client.emails.send(payload, { idempotencyKey })
       : await this.client.emails.send(payload);
     if (error) throw new Error(`Resend: ${error.name}: ${error.message}`);
+    // Alıcı ve içerik loglanmaz; kimlik Resend panelinde kaydı bulmaya yeter.
+    this.logger.log(`E-posta Resend'e iletildi (mesaj kimliği: ${data?.id}).`);
   }
 }
 
@@ -41,6 +45,14 @@ export class TestTransport implements MailTransport {
     this.logger.log('Test modu: e-posta gönderilmedi.');
     return Promise.resolve();
   }
+}
+
+/** Hata nedenini loglanabilir hale getirir: anahtar, token ve adres silinir. */
+export function redactMailError(message: string, token?: string): string {
+  return (token ? message.replaceAll(token, '[token]') : message)
+    .replace(/re_[A-Za-z0-9_]{8,}/g, '[anahtar]')
+    .replace(/[^\s<>@'"`]+@[^\s<>@'"`]+/g, '[adres]')
+    .slice(0, 500);
 }
 
 export function createMailTransport(

@@ -12,7 +12,11 @@ import { EmailNotification } from '../entities/email-notification.entity.js';
 import { NotificationStatus } from '../enums/notification-status.enum.js';
 import { NotificationType } from '../enums/notification-type.enum.js';
 import { VerificationPurpose } from '../enums/verification-purpose.enum.js';
-import { MAIL_TRANSPORT, type MailTransport } from '../mail/mail-transport.js';
+import {
+  MAIL_TRANSPORT,
+  type MailTransport,
+  redactMailError,
+} from '../mail/mail-transport.js';
 import {
   customerMessageEmail,
   emailChangeEmail,
@@ -427,7 +431,7 @@ export class OutboxWorker {
         ),
       });
       this.logger.warn(
-        `E-posta gönderilemedi (deneme ${notification.attempts}).`,
+        `E-posta gönderilemedi (deneme ${notification.attempts}): ${redactMailError(message, raw)}`,
       );
     }
   }

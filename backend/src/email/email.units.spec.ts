@@ -1,6 +1,7 @@
 import { VerificationPurpose } from './enums/verification-purpose.enum.js';
 import {
   createMailTransport,
+  redactMailError,
   ResendTransport,
   TestTransport,
 } from './mail/mail-transport.js';
@@ -89,5 +90,17 @@ describe('Email birimleri', () => {
       `${base}\nErişim bağlantısı iste: https://app/c/c/access`,
     );
     expect(text()).toBe(base);
+  });
+});
+
+describe('redactMailError', () => {
+  it('anahtar, token ve adresi siler, nedeni korur', () => {
+    const out = redactMailError(
+      'Resend: validation_error: kisi@ornek.com re_abcdefgh12345 SIR reddedildi',
+      'SIR',
+    );
+    expect(out).toBe(
+      'Resend: validation_error: [adres] [anahtar] [token] reddedildi',
+    );
   });
 });

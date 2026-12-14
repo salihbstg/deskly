@@ -160,7 +160,7 @@ PGOPTIONS="-c lock_timeout=5s" npm run migration:run:prod
 ```
 
 - Komutlar `DATABASE_URL` neyi gösteriyorsa ona uygulanır.
-- Repoda Docker veya CI yapılandırması yok. Dağıtım hattı kurulurken migration,
+- Docker komutları için `../DOCKER.md`. Repoda CI yapılandırması yok. Migration,
   uygulama açılışında değil, yeni sürümden önce **tek seferlik ayrı bir adım**
   olmalıdır.
 - `lock_timeout` hatası alırsanız hiçbir şey uygulanmamıştır; yoğunluk azken

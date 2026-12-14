@@ -1,0 +1,109 @@
+name: deskly
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  postgres:
+    <<: *common
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-deskly}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD tanımlı olmalı}
+      POSTGRES_DB: ${POSTGRES_DB:-deskly}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      # TCP ile: ilk kurulumdaki geçici (yalnızca soket) sunucu sağlıklı sayılmasın.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # Tek örnek çalışmalıdır (rate limit bellek içidir); ölçeklemeyin.
+  backend:
+    <<: *common
+    build: ./backend
+    image: deskly-backend
+    deploy:
+      replicas: 1
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: postgres://${POSTGRES_USER:-deskly}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-deskly}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET tanımlı olmalı}
+      EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-resend}
+      RESEND_API_KEY: ${RESEND_API_KEY:?RESEND_API_KEY tanımlı olmalı}
+      EMAIL_FROM: ${EMAIL_FROM:?EMAIL_FROM tanımlı olmalı}
+      APP_URL: ${APP_URL:?APP_URL tanımlı olmalı}
+      STORAGE_ENV: ${STORAGE_ENV:?STORAGE_ENV tanımlı olmalı}
+      STORAGE_INSTALLATION_ID: ${STORAGE_INSTALLATION_ID:?STORAGE_INSTALLATION_ID tanımlı olmalı}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:?CLOUDINARY_CLOUD_NAME tanımlı olmalı}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:?CLOUDINARY_API_KEY tanımlı olmalı}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:?CLOUDINARY_API_SECRET tanımlı olmalı}
+      STORAGE_CLEANUP_MODE: ${STORAGE_CLEANUP_MODE:-dry-run}
+      STORAGE_CLEANUP_MAX_DELETES: ${STORAGE_CLEANUP_MAX_DELETES:-100}
+      STORAGE_CLEANUP_MAX_DELETE_RATIO: ${STORAGE_CLEANUP_MAX_DELETE_RATIO:-0.2}
+      OUTBOX_WORKER_ENABLED: ${OUTBOX_WORKER_ENABLED:-true}
+      TICKET_AUTO_CLOSE_ENABLED: ${TICKET_AUTO_CLOSE_ENABLED:-true}
+      # Yalnızca konteyner Nginx'i: 1. Önünde TLS proxy'si de varsa: 2.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      OBSERVE_ENABLED: ${OBSERVE_ENABLED:-false}
+      OBSERVE_APP_KEY: ${OBSERVE_APP_KEY:-}
+      OBSERVE_APP_SECRET: ${OBSERVE_APP_SECRET:-}
+    networks: [database, web]
+    healthcheck:
+      # Health endpoint yok: var olmayan şirket için 404 beklenir. DB erişilemez
+      # veya migration uygulanmamışsa farklı kod döner.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/public/companies/00000000-0000-4000-8000-000000000000',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.status===404?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 2s
+
+  frontend:
+    <<: *common
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+    image: deskly-frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # Varsayılan yalnızca yerel makine; TLS'i önündeki proxy sağlar.
+      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-8080}:80"
+    networks: [web]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 2s
+
+networks:
+  database:
+    internal: true
+  web:
+
+volumes:
+  postgres-data:
