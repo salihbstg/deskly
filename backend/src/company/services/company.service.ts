@@ -61,6 +61,18 @@ export class CompanyService {
     return company;
   }
 
+  /** Kimliksiz portal görünümü; alanlar tek tek seçilir. */
+  async findPublic(id: string) {
+    const company = await this.companyRepository.findOne({
+      select: { id: true, name: true, customerAccessMode: true },
+      where: { id, isActive: true },
+    });
+    if (!company) {
+      throw new NotFoundException('Şirket bulunamadı.');
+    }
+    return company;
+  }
+
   update(
     id: string,
     actorId: string,

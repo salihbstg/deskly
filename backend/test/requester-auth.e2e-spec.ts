@@ -301,6 +301,33 @@ describe('Customer ve Guest kimlik doğrulama (e2e)', () => {
       expect(await notifications()).toEqual([]);
     });
 
+    it('ticket kapanınca mevcut misafir JWT reddedilir', async () => {
+      const { a, ticket, token } = await guest();
+      const jwt = (await openSession(token).expect(201)).body.accessToken;
+      await probe(ticket.id, jwt).expect(200);
+      await close(a.id, ticket.id, await seed.user(a.id));
+      await probe(ticket.id, jwt).expect(401);
+    });
+
+    it('kuyruktaki erişim bağlantısı ticket kapanınca gönderilmez', async () => {
+      const a = await seed.company();
+      const ticket = await seed.ticket(a.id, null);
+      await http()
+        .post(ACCESS)
+        .send({ companyId: a.id, email: ticket.email })
+        .expect(202);
+      await vi.waitFor(async () =>
+        expect(await notifications()).toHaveLength(1),
+      );
+      await close(a.id, ticket.id, await seed.user(a.id));
+      const sent = transport.sent.length;
+      await worker.processDue();
+
+      expect(transport.sent).toHaveLength(sent);
+      expect(await notifications()).toMatchObject([{ status: 'FAILED' }]);
+      expect(await unused(a.id)).toEqual([]);
+    });
+
     it('pasif şirket için oturum açılmaz ve eski JWT geçmez', async () => {
       const { a, ticket, token } = await guest();
       const jwt = (await openSession(token).expect(201)).body.accessToken;

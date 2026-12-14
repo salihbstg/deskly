@@ -244,14 +244,17 @@ describe('Ticket mesajları (e2e)', () => {
     expect((await state(progress)).history).toBe(2);
   });
 
-  it('CLOSED ticketa kimse yazamaz, herkes okuyabilir', async () => {
+  it('CLOSED ticketa kimse yazamaz; misafir dışındakiler okuyabilir', async () => {
     const s = await setup();
     await move(s, 'CLOSED');
     await staffPost(s).expect(409);
     await myPost(s, s.customer).expect(409);
-    await myPost(s, s.guest).expect(409);
+    // Misafirin kapalı ticket'ta oturumu geçersizdir (iş kuralı 8.2).
+    await myPost(s, s.guest).expect(401);
     expect((await state(s)).messages).toBe(1);
-    await http().get(`/my/tickets/${s.t.id}/messages`).set(s.guest).expect(200);
+    const path = `/my/tickets/${s.t.id}/messages`;
+    await http().get(path).set(s.guest).expect(401);
+    await http().get(path).set(s.customer).expect(200);
   });
 
   it('yetkisiz roller, başka şirket ve başka requester erişemez', async () => {

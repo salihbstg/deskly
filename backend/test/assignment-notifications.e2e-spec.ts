@@ -385,7 +385,11 @@ describe('Atama bildirimleri ve outbox (e2e)', () => {
       expect(text(s.first.email)).toBe(
         'Size atanmış bir destek talebine müşteriden yeni bir mesaj geldi.',
       );
-      expect(text(s.t.email)).toBe('Destek talebinize yeni bir mesaj eklendi.');
+      expect(text(s.t.email)).toMatch(
+        new RegExp(
+          `^Destek talebinize yeni bir mesaj eklendi\\.\\nErişim bağlantısı iste: \\S+/c/${s.a.id}/access$`,
+        ),
+      );
     });
 
     it('devirden sonra eski çalışana gitmez; müşterininki etkilenmez', async () => {

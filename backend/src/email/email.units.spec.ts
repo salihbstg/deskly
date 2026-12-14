@@ -4,7 +4,11 @@ import {
   ResendTransport,
   TestTransport,
 } from './mail/mail-transport.js';
-import { loginEmail } from './mail/templates.js';
+import {
+  loginEmail,
+  newMessageEmail,
+  ticketVerificationEmail,
+} from './mail/templates.js';
 import { hashToken, TokenService } from './services/token.service.js';
 
 const message = { to: 'a@b.com', subject: 's', text: 't', html: 'h' };
@@ -60,5 +64,30 @@ describe('Email birimleri', () => {
     expect(mail.text).toContain(
       'https://app/auth/verify#type=staff&token=TOKEN',
     );
+  });
+
+  it('talep açma bağlantısı şirket bağlamını ve tokenı fragment içinde taşır', () => {
+    const mail = ticketVerificationEmail(
+      'a@b.com',
+      'https://app',
+      'TOKEN',
+      'c',
+    );
+    const link = 'https://app/tickets/new#companyId=c&token=TOKEN';
+    expect(mail.text).toContain(link);
+    expect(mail.html).toContain(`href="${link}"`);
+  });
+
+  it('talep sahibi bildirimi hedefe göre token içermeyen bağlantı taşır', () => {
+    const text = (target?: Parameters<typeof newMessageEmail>[2]) =>
+      newMessageEmail('a@b.com', 'https://app', target).text;
+    const base = 'Destek talebinize yeni bir mesaj eklendi.';
+    expect(text({ account: 'customer', companyId: 'c', ticketId: 't' })).toBe(
+      `${base}\nTalebi görüntüle: https://app/c/c/tickets/t`,
+    );
+    expect(text({ account: 'guest', companyId: 'c' })).toBe(
+      `${base}\nErişim bağlantısı iste: https://app/c/c/access`,
+    );
+    expect(text()).toBe(base);
   });
 });

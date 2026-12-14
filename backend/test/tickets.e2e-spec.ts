@@ -229,6 +229,33 @@ describe('Ticket oluşturma (e2e)', () => {
     await open(a, jwt).expect(403);
   });
 
+  it('doğrulama bağlantısı companyId taşır; yabancı kategori tokenı tüketmez', async () => {
+    const a = await company();
+    const other = await company();
+    await http()
+      .post('/auth/ticket-verification-requests')
+      .send({ companyId: a.id, email: 'm@x.com' })
+      .expect(202);
+    await vi.waitFor(async () => expect((await counts(a.id))[4]).toBe(1));
+    await worker.processDue();
+    const [, fragment] = /\/tickets\/new#(\S+)/.exec(
+      transport.sent.at(-1)!.text,
+    )!;
+    const params = new URLSearchParams(fragment);
+    expect(params.get('companyId')).toBe(a.id);
+    const verificationToken = params.get('token')!;
+
+    // Fragment'teki companyId yetki vermez: şirket yalnızca token'dan gelir.
+    await open(
+      a,
+      {},
+      { verificationToken, categoryId: other.categoryId, companyId: other.id },
+    ).expect(404);
+    expect(await consumed(a.id)).toBe(0);
+    expect((await counts(other.id))[0]).toBe(0);
+    await asGuest(a, verificationToken).expect(201);
+  });
+
   it('OPEN modda mevcut Customer adresi ticketa bağlanır', async () => {
     const a = await company();
     const c = await customer(a, { approved: false });

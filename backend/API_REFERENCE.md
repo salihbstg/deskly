@@ -2,7 +2,7 @@
 
 Bu doküman backend'in HTTP API'sini endpoint endpoint açıklar. Kaynak: controller, DTO, guard, decorator, interceptor, exception filter ve ilgili servis kodu. Hata kodlarının tam açıklaması için [API_ERRORS.md](API_ERRORS.md), iş kuralları için [docs/business-rules.md](../docs/business-rules.md), kurulum ve ortam değişkenleri için [README.md](README.md) dosyasına bakın.
 
-**Kapsam:** 13 controller, 51 endpoint. Swagger / OpenAPI yoktur; bu doküman tek kaynaktır.
+**Kapsam:** 14 controller, 52 endpoint. Swagger / OpenAPI yoktur; bu doküman tek kaynaktır.
 
 **Örneklerde** `<UUID>`, `<JWT>` ve `ornek.com` gibi yer tutucular kullanılır. Gerçek token, secret veya kişisel veri yoktur.
 
@@ -63,7 +63,7 @@ Global `AuthGuard` her istekte şu sırayla çalışır:
 3. Bearer biçimi, imza ve süre kontrolü. Süre dolmuşsa `401 TOKEN_EXPIRED`; biçim veya imza hatasıysa `401 INVALID_TOKEN`; başlık yoksa `401 UNAUTHORIZED`.
 4. Şirket aktif mi kontrolü. Değilse `401`.
 5. Tür kontrolü:
-   - Misafir: `sub === ticketId`, ticket şirkette var ve `access_version` eşleşiyor.
+   - Misafir: `sub === ticketId`, ticket şirkette var, `CLOSED` değil ve `access_version` eşleşiyor. Aksi halde `401`.
    - Personel: `users` tablosunda `id + companyId + isActive`.
    - Müşteri: `customers` tablosunda `id + companyId + isActive` ve `session_version` eşleşiyor.
 6. Yetki: personelde `@Roles(...)` içinde rol aranır; müşteri ve misafirde `@Requesters()` aranır. Uygun değilse `403 FORBIDDEN`.
@@ -151,7 +151,7 @@ Hepsi `@Public()`. Yanıtlar hesabın veya adresin var olup olmadığını **if�
   ```
 
 - **Hatalar:** `400 VALIDATION_ERROR`, `429`.
-- **Kurallar:** Bağlantı yalnızca şirketin erişim modu `OPEN`, şirket aktif ve adres engelli değilse gönderilir. Bağlantı 30 dakika geçerlidir.
+- **Kurallar:** Bağlantı yalnızca şirketin erişim modu `OPEN`, şirket aktif ve adres engelli değilse gönderilir. Bağlantı 30 dakika geçerlidir. Biçimi `{APP_URL}/tickets/new#companyId=<UUID>&token=<token>`; `companyId` yalnızca sayfanın şirket bağlamıdır (ör. kategori listesi), yetki vermez: `POST /tickets` şirketi token'dan alır.
 
 ### 6. `POST /auth/ticket-access-requests`
 
@@ -787,6 +787,24 @@ Tüm uçlar `@Requesters()` ile açıktır. Kapsam dışı ticket için `404` d�
 
 ---
 
+## Public şirket bilgisi
+
+### 52. `GET /public/companies/:companyId`
+
+- **Açıklama:** Portalın kimlik doğrulaması olmadan ihtiyaç duyduğu şirket bilgisi.
+- **Kimlik:** PUBLIC.
+- **Path:** `companyId` UUID.
+- **Başarılı:** `200 OK`. Yalnızca bu üç alan döner:
+
+  ```json
+  { "id": "<UUID>", "name": "Örnek Şirket", "customerAccessMode": "OPEN" }
+  ```
+
+  `customerAccessMode`: `RESTRICTED`, `OPEN` veya eski kayıtlarda `SITE_ACCOUNT` (MVP'de ticket açılamaz).
+- **Hatalar:** `400 VALIDATION_ERROR`, `404 RESOURCE_NOT_FOUND` (`Şirket bulunamadı.`; şirket yok veya pasif).
+
+---
+
 ## Ek (attachment) kuralları
 
 Yükleme yapan endpoint'ler: `POST /tickets`, `POST /my/tickets/:ticketId/messages`, `POST /tickets/:ticketId/messages`.
@@ -886,7 +904,7 @@ Bu bölüm, kodun ya da dokümanların net olmadığı konuları listeler. Bunla
 
 ## Kontrol özeti
 
-- Taranan controller: **13**
-- Belgelenen endpoint: **51** (`GET /me` ve `POST /auth/email-change-confirmations` dahil)
+- Taranan controller: **14**
+- Belgelenen endpoint: **52** (`GET /me` ve `POST /auth/email-change-confirmations` dahil)
 - Kaynak: controller'lar, DTO'lar, `AuthGuard`, `RequesterTicketGuard`, `GuestUploadGuard`, `MessageRateLimitGuard`, `RateLimitGuard`, `ApiExceptionFilter`, `DatabaseErrorFilter`, `ValidationPipe` yapılandırması ve ilgili servisler.
 - Bu doküman yazılırken testler çalıştırılmadı; hazırlık yalnızca kaynak okunarak yapıldı.

@@ -61,8 +61,10 @@ export function ticketVerificationEmail(
   to: string,
   appUrl: string,
   token: string,
+  companyId: string,
 ): MailMessage {
-  const link = `${appUrl}/tickets/new#token=${token}`;
+  // companyId yalnızca sayfanın şirket bağlamıdır; yetki token'dan gelir.
+  const link = `${appUrl}/tickets/new#companyId=${companyId}&token=${token}`;
   const intro = 'Destek talebi açmak için adresinizi doğrulayın.';
   const note = 'Bağlantı 30 dakika geçerlidir ve bir kez kullanılabilir.';
   return {
@@ -73,9 +75,49 @@ export function ticketVerificationEmail(
   };
 }
 
+/** Talep sahibine giden bildirimin bağlantı hedefi. */
+export type RequesterTarget =
+  | { account: 'customer'; companyId: string; ticketId: string }
+  | { account: 'guest'; companyId: string };
+
+/** Bağlantıda token yoktur; erişim kuralı açılan sayfada uygulanır. */
+function requesterNotice(
+  to: string,
+  subject: string,
+  text: string,
+  appUrl: string,
+  target?: RequesterTarget,
+): MailMessage {
+  if (!target) return plain(to, subject, text);
+  const [path, label] =
+    target.account === 'customer'
+      ? [
+          `/c/${target.companyId}/tickets/${target.ticketId}`,
+          'Talebi görüntüle',
+        ]
+      : [`/c/${target.companyId}/access`, 'Erişim bağlantısı iste'];
+  const link = `${appUrl}${path}`;
+  return {
+    to,
+    subject,
+    text: `${text}\n${label}: ${link}`,
+    html: `<p>${text}</p><p><a href="${link}">${label}</a></p>`,
+  };
+}
+
 // Konu veya mesaj içeriği e-postaya yazılmaz.
-export const ticketCreatedEmail = (to: string) =>
-  plain(to, 'Deskly destek talebiniz alındı', 'Destek talebiniz oluşturuldu.');
+export const ticketCreatedEmail = (
+  to: string,
+  appUrl: string,
+  target?: RequesterTarget,
+) =>
+  requesterNotice(
+    to,
+    'Deskly destek talebiniz alındı',
+    'Destek talebiniz oluşturuldu.',
+    appUrl,
+    target,
+  );
 
 export const ticketAssignedEmail = (to: string) =>
   plain(
@@ -92,8 +134,18 @@ export const ticketUnassignedEmail = (to: string) =>
   );
 
 /** Müşteriye: çalışan yanıt yazdığında. */
-export const newMessageEmail = (to: string) =>
-  plain(to, 'Deskly: yeni mesaj', 'Destek talebinize yeni bir mesaj eklendi.');
+export const newMessageEmail = (
+  to: string,
+  appUrl: string,
+  target?: RequesterTarget,
+) =>
+  requesterNotice(
+    to,
+    'Deskly: yeni mesaj',
+    'Destek talebinize yeni bir mesaj eklendi.',
+    appUrl,
+    target,
+  );
 
 /** Atanan çalışana: müşteri mesaj yazdığında. */
 export const customerMessageEmail = (to: string) =>
@@ -103,9 +155,15 @@ export const customerMessageEmail = (to: string) =>
     'Size atanmış bir destek talebine müşteriden yeni bir mesaj geldi.',
   );
 
-export const statusChangedEmail = (to: string) =>
-  plain(
+export const statusChangedEmail = (
+  to: string,
+  appUrl: string,
+  target?: RequesterTarget,
+) =>
+  requesterNotice(
     to,
     'Deskly: talep durumu güncellendi',
     'Destek talebinizin durumu güncellendi.',
+    appUrl,
+    target,
   );

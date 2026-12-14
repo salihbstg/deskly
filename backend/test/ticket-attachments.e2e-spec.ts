@@ -253,7 +253,8 @@ describe('Ticket ekleri (e2e)', () => {
       );
     });
     await staffUpload(s, PNG).expect(409);
-    await myUpload(s, s.guest, PNG).expect(409);
+    // Misafirin kapalı ticket'ta oturumu geçersizdir (iş kuralı 8.2).
+    await myUpload(s, s.guest, PNG).expect(401);
     expect(stored().length).toBe(before);
   });
 
@@ -377,6 +378,29 @@ describe('Ticket ekleri (e2e)', () => {
     );
     await get(myUrl, s.customer).expect(200);
     await get(myUrl, s.guest).expect(200);
+  });
+
+  it('ticket kapanınca aynı misafir oturumu okuyamaz; müşteri okumaya devam eder', async () => {
+    const s = await setup();
+    const sent = await staffUpload(s, TXT).expect(201);
+    const base = `/my/tickets/${s.t.id}`;
+    const urls = [
+      base,
+      `${base}/messages`,
+      `${base}/attachments/${sent.body.attachments[0].id}`,
+    ];
+    for (const url of urls) await http().get(url).set(s.guest).expect(200);
+
+    await http()
+      .patch(`/tickets/${s.t.id}/status`)
+      .set(s.staff)
+      .send({ status: 'CLOSED' })
+      .expect(200);
+
+    for (const url of urls) {
+      await http().get(url).set(s.guest).expect(401);
+      await http().get(url).set(s.customer).expect(200);
+    }
   });
 
   it('DB, taşıma ve commit hatalarında kayıt ve dosya kalmaz', async () => {

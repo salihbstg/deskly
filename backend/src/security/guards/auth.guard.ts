@@ -8,10 +8,11 @@ import {
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { Company } from '../../company/entities/company.entity.js';
 import { Customer } from '../../customer/entities/customer.entity.js';
 import { Ticket } from '../../ticket/entities/ticket.entity.js';
+import { TicketStatus } from '../../ticket/enums/ticket-status.enum.js';
 import { User } from '../../user/entities/user.entity.js';
 import { UserRole } from '../../user/enums/user-role.enum.js';
 import { AuthContext, GuestJwtPayload, JwtPayload } from '../auth.types.js';
@@ -100,10 +101,12 @@ export class AuthGuard implements CanActivate {
       const { sub, companyId, ticketId } = payload;
       // ticketId yoksa TypeORM koşulu yok sayardı.
       if (ticketId && sub === ticketId) {
+        // CLOSED ticket için misafir erişimi yoktur; eski JWT de geçmez.
         const exists = await this.tickets.existsBy({
           id: ticketId,
           companyId,
           accessVersion: payload.ver ?? 0,
+          status: Not(TicketStatus.CLOSED),
         });
         if (exists) {
           return { type: 'guest', id: ticketId, companyId, ticketId };

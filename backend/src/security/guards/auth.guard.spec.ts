@@ -1,12 +1,15 @@
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { Not } from 'typeorm';
+import { TicketStatus } from '../../ticket/enums/ticket-status.enum.js';
 import { UserRole } from '../../user/enums/user-role.enum.js';
-import { Public, Roles } from '../decorators/auth.decorators.js';
+import { Public, Requesters, Roles } from '../decorators/auth.decorators.js';
 import { AuthGuard } from './auth.guard.js';
 
 class Routes {
   @Public() open() {}
   @Roles(UserRole.FOUNDER) founder() {}
+  @Requesters() requester() {}
   undecorated() {}
 }
 
@@ -72,6 +75,28 @@ describe('AuthGuard', () => {
     await expect(run('undecorated', 'Bearer x')).rejects.toThrow(
       ForbiddenException,
     );
+  });
+
+  it('misafir sorgusu CLOSED ticketı dışlar; bulunamazsa 401', async () => {
+    jwt.verifyAsync.mockResolvedValue({
+      sub: 't',
+      companyId: 'c',
+      type: 'guest',
+      ticketId: 't',
+    });
+    companies.existsBy.mockResolvedValue(true);
+    tickets.existsBy.mockResolvedValue(false);
+    await expect(run('requester', 'Bearer x')).rejects.toThrow(
+      UnauthorizedException,
+    );
+    expect(tickets.existsBy).toHaveBeenCalledWith({
+      id: 't',
+      companyId: 'c',
+      accessVersion: 0,
+      status: Not(TicketStatus.CLOSED),
+    });
+    tickets.existsBy.mockResolvedValue(true);
+    await expect(run('requester', 'Bearer x')).resolves.toBe(true);
   });
 
   it('kullanıcı sorgusu JWT şirketiyle sınırlıdır', async () => {

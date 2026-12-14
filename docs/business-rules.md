@@ -173,7 +173,10 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 
 - Müşterinin kayıtlı e-posta adresine e-posta gönderilir.
 - Bildirimler ilgili ticket ile ilişkilendirilir.
-- Bildirimlerde ilgili ticket'a erişim bağlantısı bulunur.
+- Bildirimlerde ilgili ticket'a erişim bağlantısı bulunur. Bu bağlantı token taşımaz; erişim açılan sayfadaki girişle sağlanır:
+  - Ticket aktif bir müşteri hesabına bağlıysa müşteri portalındaki ticket sayfasına gider.
+  - Aksi halde (misafir) şirketin erişim bağlantısı isteme sayfasına gider. `CLOSED` ticket için misafir erişimi olmadığından bildirimde bağlantı bulunmaz.
+  - Misafirin yeni talebinde bunun yerine tek kullanımlık, 7 gün geçerli erişim bağlantısı gönderilir.
 
 ### 8.3 Şirket Çalışanı Bildirimleri
 

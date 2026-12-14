@@ -290,6 +290,10 @@ describe('Ticket durum yönetimi (e2e)', () => {
       (m: { to: string; subject: string }) =>
         m.to === s.t.email && m.subject.includes('durumu'),
     );
-    expect(mail.text).toBe('Destek talebinizin durumu güncellendi.');
+    expect(mail.text).toMatch(
+      new RegExp(
+        `^Destek talebinizin durumu güncellendi\\.\\nErişim bağlantısı iste: \\S+/c/${s.a.id}/access$`,
+      ),
+    );
   });
 });

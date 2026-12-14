@@ -86,6 +86,18 @@ describe('Company birimleri', () => {
     expect(result.founder).toMatchObject({ id: 'u' });
   });
 
+  it('public görünüm yalnızca aktif şirketin üç alanını seçer', async () => {
+    const findOne = vi.fn().mockResolvedValueOnce({ id: 'c' });
+    const service = new CompanyService({ findOne } as never, {} as never);
+    await expect(service.findPublic('c')).resolves.toEqual({ id: 'c' });
+    expect(findOne).toHaveBeenCalledWith({
+      select: { id: true, name: true, customerAccessMode: true },
+      where: { id: 'c', isActive: true },
+    });
+    findOne.mockResolvedValueOnce(null);
+    await expect(service.findPublic('c')).rejects.toThrow(NotFoundException);
+  });
+
   it('controller başka şirketin kimliğini 404 yapar', () => {
     const service = { findOne: vi.fn(), deactivate: vi.fn() };
     const controller = new CompanyController(service as never);

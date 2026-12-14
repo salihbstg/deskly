@@ -80,7 +80,7 @@ export class AuthService {
     const account = await this.dataSource.transaction(async (manager) => {
       const token = await this.tokens.consume(manager, rawToken, purpose);
       if (!token) return null;
-      const found = await manager.findOneBy(entity, {
+      const found = await manager.findOneBy<User | Customer>(entity, {
         companyId: token.companyId,
         email: token.email,
         isActive: true,
