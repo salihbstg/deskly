@@ -323,6 +323,47 @@ describe('Ticket listeleme, arama ve okuma yetkileri (e2e)', () => {
     expect(await snapshot()).toEqual(before);
   });
 
+  it('customerId yalnızca o müşterinin ticketlarını, şirket sınırında döndürür', async () => {
+    const a = await setup();
+    const b = await setup();
+    const old = await seed.ticket(a.id, a.employee);
+    await move(a.id, old.id, a.employee, 'OPEN', 'CLOSED');
+    const current = await seed.ticket(a.id, null);
+    const other = await seed.ticket(a.id, a.employee);
+    const customer = await createCustomer(a.id, old.email);
+    const neighbour = await createCustomer(a.id, other.email);
+    await link(old.id, customer.id);
+    await link(current.id, customer.id);
+    await link(other.id, neighbour.id);
+    // Adres değişse de eski talepler müşteride kalır.
+    await seed.sql('UPDATE customers SET email=$2 WHERE id=$1', [
+      customer.id,
+      'yeni@ornek.com',
+    ]);
+
+    for (const auth of [a.staff, a.auth]) {
+      const body = await list(auth, { customerId: customer.id });
+      expect(ids(body)).toEqual([current.id, old.id]);
+      expect(body.meta.total).toBe(2);
+    }
+    expect(
+      ids(await list(a.staff, { customerId: customer.id, status: 'CLOSED' })),
+    ).toEqual([old.id]);
+    expect(
+      ids(await list(a.staff, { customerId: customer.id, limit: 1, page: 2 })),
+    ).toEqual([old.id]);
+    // Başka şirketin kullanıcısı aynı kimlikle hiçbir şey göremez.
+    expect(await list(b.staff, { customerId: customer.id })).toMatchObject({
+      data: [],
+      meta: { total: 0 },
+    });
+    await http()
+      .get('/tickets')
+      .query({ customerId: 'x' })
+      .set(a.staff)
+      .expect(400);
+  });
+
   it('e-posta araması eski ticket adresini ve güncel müşteri adresini bulur', async () => {
     const a = await setup();
     const b = await setup();

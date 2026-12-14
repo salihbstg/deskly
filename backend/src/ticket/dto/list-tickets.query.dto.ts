@@ -52,6 +52,11 @@ export class ListTicketsQueryDto extends PaginationQueryDto {
   @IsUUID(undefined, { message: 'ticketId geçerli bir UUID olmalıdır.' })
   ticketId?: string;
 
+  /** Yalnızca bu müşteri hesabına bağlı ticket'lar; tam eşleşme. */
+  @ValidateIf(optional)
+  @IsUUID(undefined, { message: 'customerId geçerli bir UUID olmalıdır.' })
+  customerId?: string;
+
   /** Kısmi arama; bu yüzden e-posta biçimi aranmaz. */
   @Transform(toNormalizedEmail)
   @ValidateIf(optional)

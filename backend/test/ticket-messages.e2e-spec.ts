@@ -250,10 +250,16 @@ describe('Ticket mesajları (e2e)', () => {
     await staffPost(s).expect(409);
     await myPost(s, s.customer).expect(409);
     // Misafirin kapalı ticket'ta oturumu geçersizdir (iş kuralı 8.2).
-    await myPost(s, s.guest).expect(401);
+    const posted = await myPost(s, s.guest).expect(401);
+    expect(posted.body.code).toBe('TICKET_CLOSED');
     expect((await state(s)).messages).toBe(1);
     const path = `/my/tickets/${s.t.id}/messages`;
-    await http().get(path).set(s.guest).expect(401);
+    for (const url of ['/me', `/my/tickets/${s.t.id}`, path]) {
+      const res = await http().get(url).set(s.guest).expect(401);
+      expect(res.body.code).toBe('TICKET_CLOSED');
+      expect(res.body).not.toHaveProperty('data');
+      expect(res.body).not.toHaveProperty('subject');
+    }
     await http().get(path).set(s.customer).expect(200);
   });
 

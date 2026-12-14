@@ -1,6 +1,5 @@
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { Not } from 'typeorm';
 import { TicketStatus } from '../../ticket/enums/ticket-status.enum.js';
 import { UserRole } from '../../user/enums/user-role.enum.js';
 import { Public, Requesters, Roles } from '../decorators/auth.decorators.js';
@@ -18,7 +17,7 @@ describe('AuthGuard', () => {
   const users = { findOneBy: vi.fn() };
   const customers = { findOneBy: vi.fn() };
   const companies = { existsBy: vi.fn() };
-  const tickets = { existsBy: vi.fn() };
+  const tickets = { findOne: vi.fn() };
   const guard = new AuthGuard(
     new Reflector(),
     jwt as never,
@@ -77,7 +76,7 @@ describe('AuthGuard', () => {
     );
   });
 
-  it('misafir sorgusu CLOSED ticketı dışlar; bulunamazsa 401', async () => {
+  it('misafir: açık talep geçer, CLOSED ayrı kodla reddedilir', async () => {
     jwt.verifyAsync.mockResolvedValue({
       sub: 't',
       companyId: 'c',
@@ -85,18 +84,26 @@ describe('AuthGuard', () => {
       ticketId: 't',
     });
     companies.existsBy.mockResolvedValue(true);
-    tickets.existsBy.mockResolvedValue(false);
-    await expect(run('requester', 'Bearer x')).rejects.toThrow(
-      UnauthorizedException,
-    );
-    expect(tickets.existsBy).toHaveBeenCalledWith({
-      id: 't',
-      companyId: 'c',
-      accessVersion: 0,
-      status: Not(TicketStatus.CLOSED),
+    const attempt = () => run('requester', 'Bearer x');
+
+    tickets.findOne.mockResolvedValue(null);
+    await expect(attempt()).rejects.toMatchObject({
+      status: 401,
+      errorCode: undefined,
     });
-    tickets.existsBy.mockResolvedValue(true);
-    await expect(run('requester', 'Bearer x')).resolves.toBe(true);
+    expect(tickets.findOne).toHaveBeenCalledWith({
+      select: { id: true, status: true },
+      where: { id: 't', companyId: 'c', accessVersion: 0 },
+    });
+
+    tickets.findOne.mockResolvedValue({ id: 't', status: TicketStatus.CLOSED });
+    await expect(attempt()).rejects.toMatchObject({
+      status: 401,
+      errorCode: 'TICKET_CLOSED',
+    });
+
+    tickets.findOne.mockResolvedValue({ id: 't', status: TicketStatus.OPEN });
+    await expect(attempt()).resolves.toBe(true);
   });
 
   it('kullanıcı sorgusu JWT şirketiyle sınırlıdır', async () => {

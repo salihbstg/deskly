@@ -63,7 +63,7 @@ Global `AuthGuard` her istekte şu sırayla çalışır:
 3. Bearer biçimi, imza ve süre kontrolü. Süre dolmuşsa `401 TOKEN_EXPIRED`; biçim veya imza hatasıysa `401 INVALID_TOKEN`; başlık yoksa `401 UNAUTHORIZED`.
 4. Şirket aktif mi kontrolü. Değilse `401`.
 5. Tür kontrolü:
-   - Misafir: `sub === ticketId`, ticket şirkette var, `CLOSED` değil ve `access_version` eşleşiyor. Aksi halde `401`.
+   - Misafir: `sub === ticketId`, ticket şirkette var, `access_version` eşleşiyor ve `CLOSED` değil. Ticket `CLOSED` ise (token'ın diğer tüm kontrolleri geçtiği halde) `401 TICKET_CLOSED`; diğer durumlarda `401 UNAUTHORIZED`. Bu kural misafir token'ıyla yapılan her isteğe (`/me`, `/my/tickets/...`) uygulanır.
    - Personel: `users` tablosunda `id + companyId + isActive`.
    - Müşteri: `customers` tablosunda `id + companyId + isActive` ve `session_version` eşleşiyor.
 6. Yetki: personelde `@Roles(...)` içinde rol aranır; müşteri ve misafirde `@Requesters()` aranır. Uygun değilse `403 FORBIDDEN`.
@@ -223,7 +223,7 @@ Hepsi `@Public()`. Yanıtlar hesabın veya adresin var olup olmadığını **if�
   { "type": "GUEST", "companyId": "<UUID>", "companyName": "Örnek Şirket", "ticketId": "<UUID>" }
   ```
 
-- **Hatalar:** `401` (`UNAUTHORIZED`, `INVALID_TOKEN`, `TOKEN_EXPIRED`).
+- **Hatalar:** `401` (`UNAUTHORIZED`, `INVALID_TOKEN`, `TOKEN_EXPIRED`; misafirde kapalı ticket için `TICKET_CLOSED`).
 - **Kurallar:** Alanlar tek tek seçilir; parola özeti veya başka alan dönmez.
 
 ---
@@ -562,6 +562,7 @@ Liste ve ayrıntıyı FOUNDER ve EMPLOYEE okuyabilir. Durum değiştirme, atama 
   | `categoryId` | UUID | — | |
   | `assigneeId` | UUID veya `none` | — | `none` atanmamış ticket'lar |
   | `ticketId` | UUID | — | tam eşleşme |
+  | `customerId` | UUID | — | yalnızca bu müşteri hesabına bağlı ticket'lar; e-posta değişse de eşleşir. Başka şirketin müşterisi boş liste döner. Hesap açılmadan önceki misafir ticket'ları dahil değildir |
   | `email` | metin | — | kısmi arama; normalize edilir; en fazla 254; `\u0000` yasak |
   | `subject` | metin | — | kısmi arama; en fazla 200; `\u0000` yasak |
   | `createdFrom` | ISO-8601 + saat dilimi | — | dahil |
@@ -875,6 +876,7 @@ Tüm hatalar şu biçimdedir:
 | 409 | `COMPANY_INACTIVE` | Şirket pasif |
 | 409 | `CATEGORY_INACTIVE` | Kategori pasif |
 | 409 | `TICKET_ALREADY_ACTIVE` | Kapanmamış ticket zaten var |
+| 401 | `TICKET_CLOSED` | Misafir erişimi ticket kapandığı için bitti |
 | 409 | `TICKET_CLOSED` | Kapalı ticket değiştirilemez, mesaj almaz |
 | 409 | `INVALID_STATUS_TRANSITION` | Bu durumdan istenen duruma geçiş yok |
 | 409 | `LAST_FOUNDER_PROTECTED` | Son aktif Founder korunur |

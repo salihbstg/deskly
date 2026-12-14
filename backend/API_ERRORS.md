@@ -67,7 +67,7 @@ interface ErrorResponse {
 | COMPANY_INACTIVE              | 409       | Şirket pasif                               |
 | CATEGORY_INACTIVE             | 409       | Kategori pasif                             |
 | TICKET_ALREADY_ACTIVE         | 409       | Kapanmamış ticket zaten var                |
-| TICKET_CLOSED                 | 409       | Kapalı ticket değiştirilemez, mesaj almaz  |
+| TICKET_CLOSED                 | 401 / 409 | Kapalı ticket (401: misafir erişimi bitti) |
 | INVALID_STATUS_TRANSITION     | 409       | Bu durumdan istenen duruma geçilemez       |
 | LAST_FOUNDER_PROTECTED        | 409       | Son aktif Founder korunur                  |
 | ATTACHMENT_LIMIT_EXCEEDED     | 409       | Ticket başına 3 dosya / 20 MiB aşıldı      |

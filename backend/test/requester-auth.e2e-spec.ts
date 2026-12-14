@@ -306,7 +306,42 @@ describe('Customer ve Guest kimlik doğrulama (e2e)', () => {
       const jwt = (await openSession(token).expect(201)).body.accessToken;
       await probe(ticket.id, jwt).expect(200);
       await close(a.id, ticket.id, await seed.user(a.id));
-      await probe(ticket.id, jwt).expect(401);
+      const res = await probe(ticket.id, jwt).expect(401);
+      expect(res.body.code).toBe('TICKET_CLOSED');
+      expect(JSON.stringify(res.body)).not.toContain(ticket.email);
+    });
+
+    it('kapanma nedeni yalnızca geçerli token sahibine söylenir', async () => {
+      const { a, ticket, token } = await guest();
+      const jwt = (await openSession(token).expect(201)).body.accessToken;
+      const other = await seed.company();
+      const signer = context.app.get(JwtService, { strict: false });
+      const payload = {
+        sub: ticket.id,
+        ticketId: ticket.id,
+        companyId: a.id,
+        type: 'guest',
+      };
+      await close(a.id, ticket.id, await seed.user(a.id));
+      const code = async (value: string) =>
+        (await probe(ticket.id, value).expect(401)).body.code;
+
+      expect(await code(jwt)).toBe('TICKET_CLOSED');
+      // Başka şirket, eski erişim sürümü, süresi dolmuş ve sahte token.
+      expect(
+        await code(await signer.signAsync({ ...payload, companyId: other.id })),
+      ).toBe('UNAUTHORIZED');
+      expect(await code(await signer.signAsync({ ...payload, ver: 7 }))).toBe(
+        'UNAUTHORIZED',
+      );
+      expect(
+        await code(await signer.signAsync(payload, { expiresIn: -10 })),
+      ).toBe('TOKEN_EXPIRED');
+      expect(
+        await code(
+          await new JwtService({ secret: 'x'.repeat(40) }).signAsync(payload),
+        ),
+      ).toBe('INVALID_TOKEN');
     });
 
     it('kuyruktaki erişim bağlantısı ticket kapanınca gönderilmez', async () => {

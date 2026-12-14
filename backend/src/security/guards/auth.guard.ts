@@ -8,7 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Not, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Company } from '../../company/entities/company.entity.js';
 import { Customer } from '../../customer/entities/customer.entity.js';
 import { Ticket } from '../../ticket/entities/ticket.entity.js';
@@ -101,14 +101,19 @@ export class AuthGuard implements CanActivate {
       const { sub, companyId, ticketId } = payload;
       // ticketId yoksa TypeORM koşulu yok sayardı.
       if (ticketId && sub === ticketId) {
-        // CLOSED ticket için misafir erişimi yoktur; eski JWT de geçmez.
-        const exists = await this.tickets.existsBy({
-          id: ticketId,
-          companyId,
-          accessVersion: payload.ver ?? 0,
-          status: Not(TicketStatus.CLOSED),
+        const ticket = await this.tickets.findOne({
+          select: { id: true, status: true },
+          where: { id: ticketId, companyId, accessVersion: payload.ver ?? 0 },
         });
-        if (exists) {
+        // CLOSED ticket için misafir erişimi yoktur; eski JWT de geçmez.
+        // Neden yalnızca hâlâ geçerli sürümdeki token sahibine söylenir.
+        if (ticket?.status === TicketStatus.CLOSED) {
+          throw new UnauthorizedException(
+            'Bu destek talebi kapatıldığı için artık erişilemiyor.',
+            { errorCode: ErrorCode.TICKET_CLOSED },
+          );
+        }
+        if (ticket) {
           return { type: 'guest', id: ticketId, companyId, ticketId };
         }
       }

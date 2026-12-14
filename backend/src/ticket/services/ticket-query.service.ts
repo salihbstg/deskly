@@ -40,7 +40,8 @@ export class TicketQueryService {
 
   async findAll(companyId: string, query: ListTicketsQueryDto) {
     const { status, categoryId, assigneeId, page, limit } = query;
-    const { ticketId, email, subject, createdFrom, createdTo } = query;
+    const { ticketId, customerId, email, subject } = query;
+    const { createdFrom, createdTo } = query;
     const { manager } = this.dataSource;
     // Şirket koşulu her zaman en dışta ve AND ile bağlıdır.
     const search = manager
@@ -55,6 +56,9 @@ export class TicketQueryService {
       search.andWhere('t.assigneeId IS NULL');
     } else if (assigneeId) {
       search.andWhere('t.assigneeId = :assigneeId', { assigneeId });
+    }
+    if (customerId) {
+      search.andWhere('t.customerId = :customerId', { customerId });
     }
     if (subject) {
       search.andWhere(
