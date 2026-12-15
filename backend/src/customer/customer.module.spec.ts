@@ -1,5 +1,6 @@
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { compileModule } from '../../test/utils/compile-module.js';
+import { Account } from '../security/entities/account.entity.js';
 import { Customer } from './entities/customer.entity.js';
 import { BlockedEmail } from './entities/blocked-email.entity.js';
 import { Company } from '../company/entities/company.entity.js';
@@ -12,6 +13,7 @@ describe('CustomerModule', () => {
   it('bağımsız başlar ve repository kayıtlarını sağlar', async () => {
     // Ticket ve Category, e-posta kayıtlarının foreign key hedefleridir.
     const moduleRef = await compileModule(CustomerModule, [
+      Account,
       Company,
       User,
       Ticket,

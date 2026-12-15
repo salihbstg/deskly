@@ -60,13 +60,15 @@ Backend'de global prefix yoktur. Geliştirmede Vite, `/api/...` isteğini `/api`
 
 ## Oturum
 
-- Üç ayrı oturum: `deskly.token.staff`, `.customer`, `.guest` (`localStorage`). Token'a yalnızca `features/auth/session-store.ts` erişir; loglanmaz.
+- Dört ayrı oturum: personel, müşteri, misafir ve sistem genelindeki hesap (`/account/*`; şirket verisine erişmez, `/login` akışını değiştirmez). Access token (15 dk) yalnızca bellekte, `features/auth/session-store.ts` içindedir; loglanmaz. `localStorage`'da yalnızca gizli olmayan iz (`deskly.session.<tür>`) ve son şirket bulunur.
+- Refresh token `HttpOnly; Secure; SameSite=Strict` çerezdedir; JavaScript okuyamaz. Sayfa yenilenince ve access token dolunca `session-refresh.ts` sessizce yeniler (tek uçuş + Web Locks). `401 TOKEN_EXPIRED` alan istek yenilemeden sonra bir kez tekrarlanır; yenileme ağ, `429` veya `5xx` ile başarısızsa oturum kapanmaz.
+- API ile arayüz aynı *site* olmalıdır (çerez `SameSite=Strict`). `Secure` çerez düz `http` üzerinde yalnızca `localhost`'ta çalışır (Safari ve LAN IP'sinde çalışmaz).
 - Kimlikli istekler `sessionClients.<tür>` ile yapılır. Token gönderilen istek `401` alırsa ve depodaki token hâlâ aynıysa yalnızca o oturum kapanır. `403` oturumu kapatmaz. Misafirde `401 TICKET_CLOSED` giriş sayfasına yönlendirmez: kapanma bildirilir ve gönderilemeyen metin salt okunur gösterilir (yalnızca bellekte tutulur).
-- Kimlikli query anahtarları `sessionKey(<tür>)` ile başlamalıdır; token değişince bu cache silinir.
+- Kimlikli query anahtarları `sessionKey(<tür>)` ile başlamalıdır; oturum değişince veya kapanınca bu cache silinir (yenileme silmez).
 - Route koruması `RequireSession` ve `RequireStaffRole` iledir. Bu yalnızca arayüz kolaylığıdır; yetkiyi backend uygular.
 - E-posta bağlantısındaki `#` parametreleri belleğe alınıp adresten silinir; token yalnızca düğmeye basılınca tüketilir.
-- Logout endpoint'i yoktur: çıkış token'ı yalnızca tarayıcıdan siler (token en fazla 1 saat geçerli kalır).
-- `localStorage` XSS'e karşı korumasızdır: üçüncü taraf script eklemeyin, `dangerouslySetInnerHTML` kullanmayın.
+- Çıkış sunucudaki oturumu iptal eder; sunucuya ulaşılamazsa oturum açık kalır ve hata gösterilir. "Hesabım" sayfasında açık oturumlar listelenir, tek tek veya tümü kapatılır.
+- XSS bellekteki access token ile istek gönderebilir: üçüncü taraf script eklemeyin, `dangerouslySetInnerHTML` kullanmayın.
 
 ## Giriş bağlantısı ve talep oluşturma
 
@@ -76,7 +78,10 @@ Backend'de global prefix yoktur. Geliştirmede Vite, `/api/...` isteğini `/api`
 | `/c/:companyId/staff-login`, `/login`, `/access`, `/new-ticket` (son üçü de `/c/:companyId` altında) | Personel girişi, müşteri girişi, misafir erişimi ve yeni talep için doğrulama bağlantısı isteme |
 | `/tickets/new#companyId=…&token=…` | Doğrulama bağlantısıyla talep oluşturma |
 | `/portal/tickets/new` | Oturum açmış müşterinin yeni talebi |
-| `/c/:companyId/tickets/:ticketId` | E-postadaki bağlantı; oturuma göre müşteri veya misafir sayfasına yönlendirir |
+| `/c/:companyId/tickets/:ticketId` | Müşteri e-postasındaki bağlantı; oturuma göre müşteri veya misafir sayfasına yönlendirir |
+| `/c/:companyId/staff/tickets/:ticketId` | Personel e-postasındaki bağlantı; oturum yoksa personel girişinden sonra talebe döner |
+| `/c/:companyId/guest/tickets/:ticketId` | Misafir e-postasındaki bağlantı; bu talebin oturumu yoksa erişim bağlantısı isteme sayfasına gider |
+| `/ticket-access#token=…&ticket=…` | Misafir erişim bağlantısı; bu talebin geçerli oturumu varsa bağlantı tüketilmeden talep açılır |
 
 - Dosya sınırları `features/tickets/attachments.ts` içindedir ve backend kurallarının kopyasıdır; içerik kontrolünü backend yapar.
 - Formlar React Hook Form ve Zod kullanır. Zod'u `@/lib/zod` üzerinden içe aktarın; doğrudan `zod` importu CSP ihlali üretir.
@@ -87,7 +92,8 @@ Backend'de global prefix yoktur. Geliştirmede Vite, `/api/...` isteğini `/api`
 - Politika `lib/security/csp.ts` içinde üretilir. Geliştirme sunucusunda uygulanmaz (Vite HMR inline script kullanır).
 - `npm run preview`, politikayı `Content-Security-Policy-Report-Only` olarak gönderir. İhlaller tarayıcı konsolunda görünür.
 - `deploy/nginx.example.conf` bir **örnektir**, hiçbir sunucuda denenmemiştir. Sunucuya uyarlayın; API farklı origin'deyse `connect-src`'ye ekleyin.
-- Gerçek sunucuda ihlal görülmediği doğrulandıktan sonra başlığı `Content-Security-Policy` yapın ve `frame-ancestors 'none'` ekleyin.
+- Docker imajındaki `nginx.conf` politikayı **zorlayıcı** gönderir. `VITE_API_URL` tam adresse imaj derlenirken o origin `connect-src`'ye eklenir.
+- Örnek yapılandırmada gerçek sunucuda ihlal görülmediğini doğruladıktan sonra başlığı `Content-Security-Policy` yapın ve `frame-ancestors 'none'` ekleyin.
 - Nginx arkasında backend'de `TRUST_PROXY=1` gerekir; yoksa istek sınırları tüm kullanıcılar için ortak sayılır.
 
 ## Yapı

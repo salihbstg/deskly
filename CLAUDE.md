@@ -13,3 +13,38 @@
 - Yanıtlarında önce sonucu, ardından gerekiyorsa kısa gerekçesini ver.
 
 **Öncelik:** Gereken işi mümkün olan en az token, araç çağrısı ve işlemle tamamla. Kaliteden ve doğruluktan ödün verme.
+## Kimlik sistemi yol haritası
+
+Aşama aşama ilerlenir: yalnızca istenen aşama uygulanır, bitince rapor verilip onay beklenir. İstenmedikçe commit, deploy veya production veritabanı işlemi yapılmaz.
+
+### Kararlar (yeniden tartışılmaz)
+- Global `accounts` tablosu, e-posta sistem genelinde benzersiz. `users` ve `customers` şirket üyeliği olarak kalır; ID'ler, composite FK'ler ve tenant izolasyonu değişmez.
+- Merkezi e-posta/parola girişi, doğrulama zorunlu, parola sıfırlama; girişte portal adresi istenmez; tek üyelikte otomatik, çokta şirket seçimi.
+- E-posta sahipliği doğrulanmadan ve kişi onaylamadan kayıtlar bağlanmaz veya birleştirilmez; onay ekranı fazladan şirket verisi göstermez.
+- Access token 15 dk, refresh token HttpOnly çerez + sunucu oturumu + rotation. Süreler (boşta/mutlak gün): personel 7/30, müşteri 30/90, misafir 7/30.
+- Misafirler `accounts` dışındadır; bildirimlerine yeni access token konmaz (mevcut oturum, yoksa bağlantı isteme).
+- Global e-posta değişikliğinde şirketin engel kaydı yeni adrese taşınmaz; çakışmalar açıkça yönetilir.
+- Founder başkasının global e-postasını doğrulamasız değiştiremez.
+
+### Aşamalar
+| Aşama | Amaç | Bağımlılık | Durum |
+|---|---|---|---|
+| A0 | Bildirim bağlantıları, CSP | - | Tamamlandı |
+| A1 | Sunucu oturumu, refresh, rotation, logout | - | Tamamlandı (2026-12-15) |
+| A2 | `accounts`, e-posta doğrulama, parola, sıfırlama; hesap hiçbir şirket verisine erişim vermez | A1 | Tamamlandı, onaylandı (2026-12-15) |
+| A3 | Doğrulanmış hesapla şirket kaydı (`users.account_id`); doğrulanmadan şirket açılamaz | A2 | Tamamlandı, Docker + tarayıcıda doğrulandı, onaylandı (2026-12-15) |
+| A4 | Üyelik onayı (`customers.account_id`), merkezi giriş, şirket seçimi, müşteri üyeliği iptali (yalnızca o şirket), hesap e-postası değiştirme | A3 | Başlamadı |
+| A5 | Bildirimden girişten sonra aynı ticket'a dönüş | A4 | Başlamadı |
+| A6 | Personel/müşteri magic link girişini kaldırma, `sid` zorunlu; misafir bağlantıları kalır | A5 + geçiş süresi | Başlamadı |
+
+### Bilinen eksikler
+- Access token'da `sid` A6'ya kadar isteğe bağlı (yeni girişlerin hepsi `sid` taşır).
+- Refresh yanıtı kaybolup 10 sn sonra tekrar denenirse oturum düşer; bu süre içinde çalınmış eski token bir access token alabilir.
+- Rate limit bellek içi (tek backend örneği).
+- Hesap girişi adres başına 15 dk'da 10 denemeyle sınırlı: başkası bu hakkı tüketip kişiyi geçici olarak kilitleyebilir.
+- Hesap silme/pasifleştirme ucu ve oturum açıkken parola değiştirme yok; sızmış parola listesi denetimi yok.
+- Hesap sayfalarına menüden bağlantı yok; yalnızca `/register` yönlendirir.
+- A4'e kadar hesaba bağlı üyeliğin e-postası değiştirilemez (A4'ün bu reddi A3'e alındı); hesap e-postası değiştirme A4'te.
+- A3 öncesi açılan şirketlerin kurucuları hesaba bağlı değil (A4'te kişinin onayıyla).
+- HTTPS yalnızca kendinden imzalı sertifikalı TLS proxy ile, veritabanı yükseltmesi yalnızca sentetik veriyle doğrulandı. Gerçek sertifika, gerçek Resend teslimi ve production verisi denenmedi; Safari/Firefox denenmedi.
+- Müşteri üyeliği iptali ucu yok (A4).

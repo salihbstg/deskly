@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
+import { Account } from '../../security/entities/account.entity.js';
 import { User } from '../../user/entities/user.entity.js';
 import { UserRole } from '../../user/enums/user-role.enum.js';
 import { Company } from '../entities/company.entity.js';
@@ -22,15 +23,22 @@ export class CompanyService {
     private readonly dataSource: DataSource,
   ) {}
 
-  /** Şirket ve ilk Founder tek transaction içinde oluşur. */
-  async create({ name, founder }: CreateCompanyDto) {
+  /**
+   * Şirket ve ilk Founder tek transaction içinde oluşur. Founder satırı
+   * doğrulanmış hesaba bağlıdır; adresi de oradan gelir.
+   */
+  async create(accountId: string, { name, founder }: CreateCompanyDto) {
     return this.dataSource.transaction(async (manager) => {
+      const account = await manager.findOneByOrFail(Account, {
+        id: accountId,
+      });
       const company = await manager.save(
         Company,
         manager.create(Company, { name }),
       );
       const { id, email, fullName } = await manager.save(User, {
-        email: founder.email,
+        email: account.email,
+        accountId: account.id,
         fullName: founder.fullName,
         companyId: company.id,
         role: UserRole.FOUNDER,

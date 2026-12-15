@@ -1,5 +1,6 @@
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { compileModule } from '../../test/utils/compile-module.js';
+import { Account } from '../security/entities/account.entity.js';
 import { EmailNotification } from './entities/email-notification.entity.js';
 import { EmailVerification } from './entities/email-verification.entity.js';
 import { Company } from '../company/entities/company.entity.js';
@@ -12,6 +13,7 @@ import { EmailModule } from './email.module.js';
 describe('EmailModule', () => {
   it('bağımsız başlar ve repository kayıtlarını sağlar', async () => {
     const moduleRef = await compileModule(EmailModule, [
+      Account,
       Company,
       User,
       Customer,

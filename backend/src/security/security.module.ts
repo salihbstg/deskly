@@ -11,16 +11,33 @@ import { Customer } from '../customer/entities/customer.entity.js';
 import { EmailModule } from '../email/email.module.js';
 import { Ticket } from '../ticket/entities/ticket.entity.js';
 import { User } from '../user/entities/user.entity.js';
+import { AccountController } from './controllers/account.controller.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { MeController } from './controllers/me.controller.js';
 import { TicketAccessController } from './controllers/ticket-access.controller.js';
+import { SessionController } from './controllers/session.controller.js';
+import { Account } from './entities/account.entity.js';
+import { AuthSession } from './entities/auth-session.entity.js';
+import { RefreshToken } from './entities/refresh-token.entity.js';
 import { AuthGuard } from './guards/auth.guard.js';
+import { AccountService } from './services/account.service.js';
 import { AuthService } from './services/auth.service.js';
+import { SessionService } from './services/session.service.js';
+import { SessionCookies } from './session-cookies.js';
 import { TicketAccessService } from './services/ticket-access.service.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, Customer, Company, Ticket, BlockedEmail]),
+    TypeOrmModule.forFeature([
+      User,
+      Customer,
+      Company,
+      Ticket,
+      BlockedEmail,
+      AuthSession,
+      RefreshToken,
+      Account,
+    ]),
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
@@ -32,7 +49,7 @@ import { TicketAccessService } from './services/ticket-access.service.js';
         }
         return {
           secret,
-          signOptions: { expiresIn: '1h', algorithm: 'HS256' },
+          signOptions: { expiresIn: '15m', algorithm: 'HS256' },
           verifyOptions: { algorithms: ['HS256'] },
         };
       },
@@ -40,10 +57,19 @@ import { TicketAccessService } from './services/ticket-access.service.js';
     EmailModule,
     RateLimitModule,
   ],
-  controllers: [AuthController, TicketAccessController, MeController],
+  controllers: [
+    AuthController,
+    TicketAccessController,
+    SessionController,
+    AccountController,
+    MeController,
+  ],
   providers: [
     AuthService,
     TicketAccessService,
+    AccountService,
+    SessionService,
+    SessionCookies,
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
 })

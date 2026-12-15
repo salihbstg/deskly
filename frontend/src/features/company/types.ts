@@ -12,7 +12,6 @@ export interface CreateCompanyRequest {
   name: string
   founder: {
     fullName: string
-    email: string
   }
 }
 

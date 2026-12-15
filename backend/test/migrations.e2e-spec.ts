@@ -39,7 +39,11 @@ describe('Migration zinciri (PostgreSQL)', () => {
         `SELECT 1 FROM pg_indexes WHERE indexname='idx_tickets_company_created'`,
       );
     expect(await listIndex()).toHaveLength(1);
-    // Zincirin sonunda adres değişikliği, altında ticket liste index'i var.
+    // Zincirin sonunda üyelik bağı, hesaplar, oturumlar ve adres değişikliği,
+    // altında ticket liste index'i var.
+    await db.undoLastMigration();
+    await db.undoLastMigration();
+    await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
     expect(await listIndex()).toHaveLength(0);
@@ -80,6 +84,11 @@ describe('Migration zinciri (PostgreSQL)', () => {
               ($1,'a@b.com','CUSTOMER_LOGIN','h2',now() + interval '1 day')`,
       [id],
     );
+    // Önce üyelik bağı, hesap ve oturum migration'ları, sonra adres değişikliği
+    // geri alınır.
+    await db.undoLastMigration();
+    await db.undoLastMigration();
+    await db.undoLastMigration();
     await db.undoLastMigration();
     const rows = () =>
       db.query(
@@ -93,6 +102,109 @@ describe('Migration zinciri (PostgreSQL)', () => {
     ]);
     await db.runMigrations();
     expect(await rows()).toHaveLength(2);
+    expect(await schemaDiff()).toEqual([]);
+  });
+
+  it('hesap migration down/up yalnızca hesap kayıtlarını siler', async () => {
+    const db = database.dataSource;
+    const [{ id }] = await db.query(
+      `INSERT INTO companies(name) VALUES ('h') RETURNING id`,
+    );
+    const [{ id: userId }] = await db.query(
+      `INSERT INTO users(company_id,full_name,email,role)
+       VALUES ($1,'Ada','ada@h.com','FOUNDER') RETURNING id`,
+      [id],
+    );
+    const [{ id: accountId }] = await db.query(
+      `INSERT INTO accounts(email,password_hash,email_verified_at)
+       VALUES ('ada@h.com','x',now()) RETURNING id`,
+    );
+    const session = (
+      type: string,
+      companyId: string | null,
+      user: string | null,
+      account: string | null,
+    ) =>
+      db.query(
+        `INSERT INTO auth_sessions(subject_type,company_id,user_id,account_id,last_used_at,idle_expires_at,absolute_expires_at)
+         VALUES ($1,$2,$3,$4,now(),now(),now())`,
+        [type, companyId, user, account],
+      );
+    await session('STAFF', id, userId, null);
+    await session('ACCOUNT', null, null, accountId);
+    // Oturum ya bir şirket üyeliğine ya da hesaba aittir.
+    await expect(session('ACCOUNT', id, null, accountId)).rejects.toThrow(
+      /chk_auth_sessions_subject/,
+    );
+    await expect(session('STAFF', null, userId, null)).rejects.toThrow(
+      /chk_auth_sessions_subject/,
+    );
+    // Şirketsiz e-posta kaydı yalnızca hesap türlerinde olabilir.
+    const notify = (companyId: string | null, type: string) =>
+      db.query(
+        `INSERT INTO email_notifications(company_id,recipient_email,type) VALUES ($1,'ada@h.com',$2)`,
+        [companyId, type],
+      );
+    await expect(notify(null, 'STAFF_LOGIN')).rejects.toThrow(
+      /chk_email_notifications_company/,
+    );
+    await expect(notify(id, 'PASSWORD_RESET')).rejects.toThrow(
+      /chk_email_notifications_company/,
+    );
+    await notify(null, 'ACCOUNT_SETUP');
+    await notify(id, 'STAFF_LOGIN');
+
+    // Önce üyelik bağı, sonra hesaplar.
+    await db.undoLastMigration();
+    await db.undoLastMigration();
+    expect(await db.query('SELECT subject_type FROM auth_sessions')).toEqual([
+      { subject_type: 'STAFF' },
+    ]);
+    expect(
+      await db.query(
+        `SELECT type FROM email_notifications WHERE recipient_email='ada@h.com'`,
+      ),
+    ).toEqual([{ type: 'STAFF_LOGIN' }]);
+    expect(
+      await db.query('SELECT 1 FROM users WHERE id=$1', [userId]),
+    ).toHaveLength(1);
+    await db.runMigrations();
+    expect(await db.query('SELECT 1 FROM accounts')).toHaveLength(0);
+    expect(await schemaDiff()).toEqual([]);
+  });
+
+  it('üyelik bağı migration down/up üyeliği korur, bağı kaldırır', async () => {
+    const db = database.dataSource;
+    const [{ id }] = await db.query(
+      `INSERT INTO companies(name) VALUES ('m') RETURNING id`,
+    );
+    const [{ id: accountId }] = await db.query(
+      `INSERT INTO accounts(email,password_hash,email_verified_at)
+       VALUES ('m@h.com','x',now()) RETURNING id`,
+    );
+    const link = (email: string, account: string) =>
+      db.query(
+        `INSERT INTO users(company_id,full_name,email,role,account_id)
+         VALUES ($1,'M',$2,'FOUNDER',$3)`,
+        [id, email, account],
+      );
+    await link('m@h.com', accountId);
+    // Bir hesabın bir şirkette tek üyeliği olur.
+    await expect(link('m2@h.com', accountId)).rejects.toThrow(
+      /uq_users_company_account/,
+    );
+    await expect(
+      db.query('DELETE FROM accounts WHERE id=$1', [accountId]),
+    ).rejects.toThrow(/foreign key/);
+
+    await db.undoLastMigration();
+    expect(
+      await db.query('SELECT * FROM users WHERE company_id=$1', [id]),
+    ).toEqual([expect.not.objectContaining({ account_id: expect.anything() })]);
+    await db.runMigrations();
+    expect(
+      await db.query('SELECT account_id FROM users WHERE company_id=$1', [id]),
+    ).toEqual([{ account_id: null }]);
     expect(await schemaDiff()).toEqual([]);
   });
 

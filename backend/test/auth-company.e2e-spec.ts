@@ -6,6 +6,7 @@ import {
   TestTransport,
 } from '../src/email/mail/mail-transport.js';
 import { OutboxWorker } from '../src/email/services/outbox.worker.js';
+import { seeder } from './utils/seed.js';
 import { createTestApp } from './utils/test-app.js';
 
 describe('Parolasız giriş ve Company (e2e)', () => {
@@ -35,12 +36,17 @@ describe('Parolasız giriş ve Company (e2e)', () => {
     context.db.query(query, params);
 
   let sequence = 0;
+  /** Doğrulanmış yeni bir hesap. */
+  const account = (email = `founder${++sequence}@x.com`) =>
+    seeder(context).account(email);
+  const register = (auth: Record<string, string>, body: object) =>
+    http().post('/companies').set(auth).send(body);
   const createCompany = async () => {
-    const email = `founder${++sequence}@x.com`;
-    const res = await http()
-      .post('/companies')
-      .send({ name: 'Acme', founder: { fullName: 'F', email } })
-      .expect(201);
+    const { email, auth } = await account();
+    const res = await register(auth, {
+      name: 'Acme',
+      founder: { fullName: 'F' },
+    }).expect(201);
     return { id: res.body.id as string, email, founder: res.body.founder };
   };
   const addUser = async (companyId: string, email: string) =>
@@ -88,23 +94,75 @@ describe('Parolasız giriş ve Company (e2e)', () => {
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
   describe('POST /companies', () => {
-    it('şirket ve Founder oluşturur, e-postayı normalize eder', async () => {
-      const res = await http()
-        .post('/companies')
-        .send({
-          name: 'Acme',
-          founder: { fullName: 'Ada', email: '  Ada@X.COM ' },
-        })
-        .expect(201);
-      expect(res.body.founder).toMatchObject({ email: 'ada@x.com' });
-      const [user] = await sql('SELECT role FROM users WHERE company_id=$1', [
-        res.body.id,
-      ]);
-      expect(user.role).toBe('FOUNDER');
+    it('Founder hesaba bağlı oluşur; adresi istekten alınmaz', async () => {
+      const { id, email, auth } = await account();
+      const res = await register(auth, {
+        name: 'Acme',
+        founder: { fullName: 'Ada', email: 'baskasi@x.com' },
+        accountId: '00000000-0000-4000-8000-000000000000',
+      }).expect(201);
+      expect(res.body.founder).toEqual({
+        id: expect.any(String),
+        email,
+        fullName: 'Ada',
+      });
+      expect(
+        await sql(
+          'SELECT role, email, account_id FROM users WHERE company_id=$1',
+          [res.body.id],
+        ),
+      ).toEqual([{ role: 'FOUNDER', email, account_id: id }]);
+    });
+
+    it('doğrulanmış hesap oturumu olmadan şirket açılamaz', async () => {
+      const body = { name: 'Oturumsuz', founder: { fullName: 'F' } };
+      await register({}, body).expect(401);
+
+      const owner = await createCompany();
+      const staff = await login('staff', owner.id, owner.email);
+      await register(bearer(staff), body).expect(403);
+
+      const { id, auth } = await account();
+      await sql('UPDATE accounts SET is_active=false WHERE id=$1', [id]);
+      await register(auth, body).expect(401);
+
+      expect(
+        await sql(`SELECT 1 FROM companies WHERE name='Oturumsuz'`),
+      ).toHaveLength(0);
+    });
+
+    it('aynı hesap ikinci bir şirket açabilir', async () => {
+      const { id, auth } = await account();
+      const body = { name: 'Acme', founder: { fullName: 'F' } };
+      const first = await register(auth, body).expect(201);
+      const second = await register(auth, body).expect(201);
+      expect(second.body.id).not.toBe(first.body.id);
+      expect(
+        await sql('SELECT company_id FROM users WHERE account_id=$1', [id]),
+      ).toHaveLength(2);
+    });
+
+    it('aynı adresteki başka üyelikler bağlanmaz', async () => {
+      const email = 'eski@x.com';
+      const other = await createCompany();
+      await addUser(other.id, email);
+      await addCustomer(other.id, email);
+      const { auth } = await account(email);
+      await register(auth, {
+        name: 'Yeni',
+        founder: { fullName: 'F' },
+      }).expect(201);
+      expect(
+        await sql(
+          'SELECT account_id FROM users WHERE company_id=$1 AND email=$2',
+          [other.id, email],
+        ),
+      ).toEqual([{ account_id: null }]);
     });
 
     it('kurucu bilgisi olmadan 400', async () => {
-      await http().post('/companies').send({ name: 'Acme' }).expect(400);
+      const { auth } = await account();
+      await register(auth, { name: 'Acme' }).expect(400);
     });
 
     it('Founder yazılamazsa şirket de geri alınır', async () => {
@@ -113,13 +171,11 @@ describe('Parolasız giriş ve Company (e2e)', () => {
       await sql(`CREATE TRIGGER test_fail BEFORE INSERT ON users
         FOR EACH ROW EXECUTE FUNCTION test_fail()`);
       try {
-        await http()
-          .post('/companies')
-          .send({
-            name: 'Rollback',
-            founder: { fullName: 'F', email: 'r@x.com' },
-          })
-          .expect(500);
+        const { auth } = await account();
+        await register(auth, {
+          name: 'Rollback',
+          founder: { fullName: 'F' },
+        }).expect(500);
       } finally {
         await sql('DROP TRIGGER test_fail ON users');
         await sql('DROP FUNCTION test_fail()');
@@ -131,10 +187,11 @@ describe('Parolasız giriş ve Company (e2e)', () => {
 
     it('IP başına sınır uygular', async () => {
       for (let i = 0; i < 5; i++) await createCompany();
-      await http()
-        .post('/companies')
-        .send({ name: 'a', founder: { fullName: 'F', email: 'l@x.com' } })
-        .expect(429);
+      const { auth } = await account();
+      await register(auth, {
+        name: 'a',
+        founder: { fullName: 'F' },
+      }).expect(429);
     });
   });
 
@@ -167,7 +224,9 @@ describe('Parolasız giriş ve Company (e2e)', () => {
           http().post('/auth/staff/sessions').send({ token }),
         ),
       );
-      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 401, 401, 401]);
+      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([
+        201, 401, 401, 401,
+      ]);
     });
 
     it('bilinmeyen hesap aynı yanıtı alır ve kayıt oluşmaz', async () => {

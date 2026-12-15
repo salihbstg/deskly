@@ -65,7 +65,7 @@ describe('e-posta bağlantıları', () => {
         await screen.findByRole('heading', { name: title }),
       ).toBeInTheDocument()
       expect(bodies).toEqual([{ token: LINK_TOKEN }])
-      expect(sessionStore.getToken(type)).toBe(jwt)
+      expect(sessionStore.peek(type)).toBe(jwt)
     },
   )
 
@@ -83,7 +83,56 @@ describe('e-posta bağlantıları', () => {
       await screen.findByRole('heading', { name: 'Destek talebiniz' }),
     ).toBeInTheDocument()
     expect(bodies).toEqual([{ token: LINK_TOKEN }])
-    expect(sessionStore.getToken('staff')).toBeNull()
+    expect(sessionStore.peek('staff')).toBeNull()
+  })
+
+  describe('talebin misafir oturumu varken erişim bağlantısı', () => {
+    const url = `/ticket-access#token=${LINK_TOKEN}&ticket=t1`
+    const current = () => signIn('guest', makeToken('guest', { sub: 't1' }))
+
+    it('token tüketilmeden talebi açar', async () => {
+      const jwt = current()
+      const bodies = mockPost('/auth/ticket-access-sessions', created(jwt))
+      mockRequester()
+      mockMe(() => Response.json(principals.guest()))
+      const router = renderApp(url)
+
+      expect(
+        await screen.findByRole('heading', { name: 'Destek talebiniz' }),
+      ).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/guest/ticket')
+      expect(router.state.location.hash).toBe('')
+      expect(bodies).toEqual([])
+    })
+
+    it('sunucu oturumu reddederse bağlantı kullanılabilir', async () => {
+      current()
+      const fresh = makeToken('guest', { sub: 't1', exp: 4_000_000_000 })
+      const bodies = mockPost('/auth/ticket-access-sessions', created(fresh))
+      mockRequester()
+      let attempts = 0
+      mockMe(() =>
+        ++attempts === 1
+          ? apiError(401, 'UNAUTHORIZED')
+          : Response.json(principals.guest()),
+      )
+      renderApp(url)
+
+      await userEvent.click(await button('Talebi aç'))
+
+      expect(
+        await screen.findByRole('heading', { name: 'Destek talebiniz' }),
+      ).toBeInTheDocument()
+      expect(bodies).toEqual([{ token: LINK_TOKEN }])
+      expect(sessionStore.peek('guest')).toBe(fresh)
+    })
+
+    it('başka talebin oturumu onay adımını atlatmaz', async () => {
+      signIn('guest', makeToken('guest', { sub: 't2' }))
+      renderApp(url)
+
+      expect(await button('Talebi aç')).toBeInTheDocument()
+    })
   })
 
   it('giriş sonrası kayıtlı sayfaya döner', async () => {
@@ -112,7 +161,7 @@ describe('e-posta bağlantıları', () => {
       'Yeni bir bağlantı isteyin.',
     )
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
-    expect(sessionStore.getToken('staff')).toBe(current)
+    expect(sessionStore.peek('staff')).toBe(current)
   })
 
   it('geçici hatada yeniden denenebilir ve token loglanmaz', async () => {

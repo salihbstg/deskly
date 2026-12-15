@@ -23,7 +23,7 @@ interface ErrorResponse {
   "message": "Gönderilen bilgiler geçersiz.",
   "details": [
     {
-      "field": "founder.email",
+      "field": "founder.fullName",
       "message": "Geçerli bir kurucu e-postası giriniz."
     }
   ],
@@ -54,8 +54,9 @@ interface ErrorResponse {
 | UNSUPPORTED_FILE_TYPE         | 400       | PNG, JPEG, PDF, TXT dışı veya bozuk dosya  |
 | UNAUTHORIZED                  | 401       | Oturum yok veya artık geçerli değil        |
 | INVALID_TOKEN                 | 401       | JWT geçersiz: yeniden giriş                |
-| TOKEN_EXPIRED                 | 401       | JWT süresi dolmuş: yeniden giriş           |
+| TOKEN_EXPIRED                 | 401       | Access token doldu: yenile veya giriş yap  |
 | VERIFICATION_LINK_INVALID     | 401       | E-posta bağlantısı geçersiz: yenisini iste |
+| INVALID_CREDENTIALS           | 401       | E-posta veya parola hatalı                 |
 | FORBIDDEN                     | 403       | Bu rol veya oturum türü yetkisiz           |
 | CUSTOMER_BLOCKED              | 403 / 409 | Adres engelli                              |
 | CUSTOMER_NOT_APPROVED         | 403       | Müşteri hesabı onaylı değil                |
@@ -65,6 +66,7 @@ interface ErrorResponse {
 | ASSIGNEE_NOT_AVAILABLE        | 404       | Atanacak aktif Employee bulunamadı         |
 | RESOURCE_CONFLICT             | 409       | Yinelenen kayıt veya eşzamanlı işlem       |
 | COMPANY_INACTIVE              | 409       | Şirket pasif                               |
+| EMAIL_LINKED_TO_ACCOUNT       | 409       | Hesaba bağlı üyeliğin e-postası değişmez   |
 | CATEGORY_INACTIVE             | 409       | Kategori pasif                             |
 | TICKET_ALREADY_ACTIVE         | 409       | Kapanmamış ticket zaten var                |
 | TICKET_CLOSED                 | 401 / 409 | Kapalı ticket (401: misafir erişimi bitti) |

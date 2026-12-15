@@ -10,7 +10,8 @@ export class NotificationService {
   async enqueue(
     manager: EntityManager,
     notification: {
-      companyId: string;
+      /** Yalnızca hesap e-postalarında null. */
+      companyId: string | null;
       type: NotificationType;
       recipientEmail: string;
       ticketId: string | null;

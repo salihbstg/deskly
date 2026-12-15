@@ -32,6 +32,11 @@ describe('Proxy yapılandırılmamış (e2e)', () => {
     expect(statuses[10]).toBe(429);
   });
 
+  it('yanıtlar sunucu yazılımını bildirmez', async () => {
+    const res = await request(context.app.getHttpServer()).get('/me');
+    expect(res.headers).not.toHaveProperty('x-powered-by');
+  });
+
   it('CORS varsayılan olarak kapalı', async () => {
     const res = await request(context.app.getHttpServer())
       .options('/auth/staff/sessions')

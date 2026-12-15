@@ -3,6 +3,9 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 
+import { sessionStore } from '@/features/auth/session-store'
+import { SESSION_TYPES } from '@/features/auth/types'
+
 import { server } from './server'
 
 // jsdom'da olmayan, Radix Select'in kullandığı tarayıcı API'leri.
@@ -23,7 +26,11 @@ afterEach(() => {
   server.resetHandlers()
   cleanup()
   // node ortamındaki testlerde window yoktur.
-  globalThis.window?.localStorage.clear()
+  if (globalThis.window) {
+    // Bellekteki access token'lar sonraki teste kalmasın.
+    SESSION_TYPES.forEach(sessionStore.clear)
+    window.localStorage.clear()
+  }
 })
 
 afterAll(() => server.close())

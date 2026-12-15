@@ -19,7 +19,11 @@ import { NotificationType } from '../enums/notification-type.enum.js';
 })
 @Check(
   'chk_email_notifications_ticket',
-  `("type" IN ('TICKET_VERIFICATION', 'REGISTRATION_VERIFICATION', 'STAFF_LOGIN', 'CUSTOMER_LOGIN', 'EMAIL_CHANGE') AND "ticket_id" IS NULL) OR ("type" IN ('TICKET_ACCESS_LINK', 'TICKET_CREATED', 'TICKET_ASSIGNED', 'NEW_MESSAGE', 'STATUS_CHANGED', 'TICKET_UNASSIGNED') AND "ticket_id" IS NOT NULL)`,
+  `("type" IN ('TICKET_VERIFICATION', 'REGISTRATION_VERIFICATION', 'STAFF_LOGIN', 'CUSTOMER_LOGIN', 'EMAIL_CHANGE', 'ACCOUNT_SETUP', 'PASSWORD_RESET') AND "ticket_id" IS NULL) OR ("type" IN ('TICKET_ACCESS_LINK', 'TICKET_CREATED', 'TICKET_ASSIGNED', 'NEW_MESSAGE', 'STATUS_CHANGED', 'TICKET_UNASSIGNED') AND "ticket_id" IS NOT NULL)`,
+)
+@Check(
+  'chk_email_notifications_company',
+  `("type" IN ('ACCOUNT_SETUP', 'PASSWORD_RESET')) = ("company_id" IS NULL)`,
 )
 @Check(
   'chk_email_notifications_sent_at',
@@ -38,9 +42,10 @@ export class EmailNotification {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'company_id', type: 'uuid' })
+  /** Yalnızca hesap e-postalarında boştur. */
+  @Column({ name: 'company_id', type: 'uuid', nullable: true })
   @ForeignKey(() => Company, { onDelete: 'RESTRICT' })
-  companyId: string;
+  companyId: string | null;
 
   @Column({ name: 'ticket_id', type: 'uuid', nullable: true })
   ticketId: string | null;

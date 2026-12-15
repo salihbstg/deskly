@@ -2,23 +2,25 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { COMPANY_ID, makeToken } from '@/test/session'
 
-import { sessionStore, tokenKey } from './session-store'
+import { hintKey, sessionStore } from './session-store'
 
 const past = () => Math.floor(Date.now() / 1000) - 1
 
 describe('sessionStore', () => {
-  it('her oturum türünü ayrı anahtarda saklar', () => {
+  it('access token depoya yazılmaz; her tür ayrıdır', () => {
     const staff = makeToken('staff')
     const guest = makeToken('guest')
     sessionStore.set('staff', staff)
     sessionStore.set('guest', guest)
 
-    expect(localStorage.getItem('deskly.token.staff')).toBe(staff)
-    expect(localStorage.getItem('deskly.token.guest')).toBe(guest)
-    expect(sessionStore.getToken('customer')).toBeNull()
+    const stored = Object.values({ ...localStorage })
+    expect(stored).not.toContain(staff)
+    expect(stored).not.toContain(guest)
+    expect(sessionStore.peek('customer')).toBeNull()
     sessionStore.clear('staff')
-    expect(sessionStore.getToken('staff')).toBeNull()
-    expect(sessionStore.getToken('guest')).toBe(guest)
+    expect(sessionStore.peek('staff')).toBeNull()
+    expect(sessionStore.hint('staff')).toBeNull()
+    expect(sessionStore.peek('guest')).toBe(guest)
     expect(sessionStore.lastCompanyId('staff')).toBe(COMPANY_ID)
   })
 
@@ -31,16 +33,22 @@ describe('sessionStore', () => {
     ]) {
       expect(() => sessionStore.set('staff', token)).toThrow('Oturum açılamadı')
     }
-    expect(localStorage.getItem(tokenKey('staff'))).toBeNull()
+    expect(sessionStore.hint('staff')).toBeNull()
   })
 
-  it('süresi dolan token peek ile görünmez, getToken ile silinir', () => {
-    localStorage.setItem(tokenKey('staff'), makeToken('staff', { exp: past() }))
+  it('aynı oturumun yenilenmesi dinleyicileri uyarmaz', () => {
+    sessionStore.set('staff', makeToken('staff'))
+    const listener = vi.fn()
+    const unsubscribe = sessionStore.subscribe(listener)
 
-    expect(sessionStore.peek('staff')).toBeNull()
-    expect(localStorage.getItem(tokenKey('staff'))).not.toBeNull()
-    expect(sessionStore.getToken('staff')).toBeNull()
-    expect(localStorage.getItem(tokenKey('staff'))).toBeNull()
+    const renewed = makeToken('staff', { exp: past() + 7200 })
+    sessionStore.set('staff', renewed)
+    expect(sessionStore.peek('staff')).toBe(renewed)
+    expect(listener).not.toHaveBeenCalled()
+
+    sessionStore.set('staff', makeToken('staff', { sub: 'u2' }))
+    expect(listener).toHaveBeenCalledExactlyOnceWith('staff')
+    unsubscribe()
   })
 
   it('clearIfCurrent yeni açılan oturumu silmez', () => {
@@ -51,7 +59,7 @@ describe('sessionStore', () => {
     const unsubscribe = sessionStore.subscribe(listener)
 
     sessionStore.clearIfCurrent('staff', old)
-    expect(sessionStore.getToken('staff')).toBe(fresh)
+    expect(sessionStore.peek('staff')).toBe(fresh)
     expect(listener).not.toHaveBeenCalled()
 
     sessionStore.clearIfCurrent('staff', fresh)
@@ -60,15 +68,27 @@ describe('sessionStore', () => {
     unsubscribe()
   })
 
-  it('diğer sekmedeki değişikliği bildirir', () => {
+  it('diğer sekmede değişen oturumun token’ını kullanmaz', () => {
+    sessionStore.set('customer', makeToken('customer'))
     const listener = vi.fn()
     const unsubscribe = sessionStore.subscribe(listener)
 
+    localStorage.setItem(hintKey('customer'), 'baska:u9')
     window.dispatchEvent(
-      new StorageEvent('storage', { key: tokenKey('customer') }),
+      new StorageEvent('storage', { key: hintKey('customer') }),
     )
     window.dispatchEvent(new StorageEvent('storage', { key: 'baska' }))
+
     expect(listener).toHaveBeenCalledExactlyOnceWith('customer')
+    expect(sessionStore.peek('customer')).toBeNull()
+    expect(sessionStore.hint('customer')).toBe('baska:u9')
     unsubscribe()
+  })
+
+  it('önceki sürümün localStorage token’ını siler', async () => {
+    localStorage.setItem('deskly.token.staff', 'eski')
+    vi.resetModules()
+    await import('./session-store')
+    expect(localStorage.getItem('deskly.token.staff')).toBeNull()
   })
 })

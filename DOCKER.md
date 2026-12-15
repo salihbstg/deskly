@@ -24,6 +24,9 @@ doldurun. `backend/.env` Compose tarafından kullanılmaz ve imaja kopyalanmaz.
   daha varsa `2` (aksi halde tüm kullanıcılar rate limit'te tek IP sayılır). `2`
   iken frontend portuna proxy atlanarak erişilememelidir. Dış proxy
   `X-Forwarded-For` eklemeli ve `client_max_body_size 25m` kullanmalıdır.
+- Oturum çerezi `Secure; SameSite=Strict`'tir: arayüz https (veya `localhost`)
+  üzerinden açılmalı, API aynı site olmalıdır. `AUTH_COOKIE_PATH` (`/api/auth`)
+  yalnızca `VITE_API_URL` değiştirilirse ayarlanır.
 - `VITE_API_URL` build zamanında pakete gömülür (varsayılan `/api`).
 
 ## İlk çalıştırma
@@ -114,6 +117,24 @@ docker compose build --pull
 docker compose run --rm -e PGOPTIONS="-c lock_timeout=5s" backend npm run migration:run:prod
 docker compose up -d --wait
 ```
+
+Oturum sürümüne geçiş (`AddAuthSessions`): migration yalnızca tablo ekler;
+backend ve frontend birlikte güncellenmelidir. Herkes bir kez yeniden giriş
+yapar. Geri dönüşte önce eski imajlar başlatılır; yeni tablolar eski sürümü
+etkilemez, istenirse yeni imajla `migration:revert` edilir (oturumlar silinir).
+
+Hesap sürümü (`AddAccounts`): üç enum yeniden oluşturulduğu için
+`email_notifications`, `email_verifications` ve `auth_sessions` kısa süre
+kilitlenir; yoğun olmayan bir saatte çalıştırın. Geri dönüşte sıra önemlidir:
+backend durdurulur, yeni imajla `migration:revert` edilir (hesaplar, hesap
+oturumları ve bekleyen hesap e-postaları silinir), sonra eski imajlar
+başlatılır.
+
+Doğrulamalı şirket kaydı (`AddUserAccount`): `users` tablosuna boş bir sütun
+ekler. `POST /companies` artık hesap oturumu ister; backend ve frontend
+birlikte güncellenmelidir. Geri dönüşte sütun eski sürümü etkilemez; istenirse
+yeni imajla `migration:revert` edilir (yalnızca hesap bağları silinir). `revert` her seferinde son migration'ı geri alır: `AddAccounts`'ı geri
+almadan önce bu migration geri alınmalıdır.
 
 PostgreSQL ana sürümünü (`17`) yalnızca etiketi değiştirerek yükseltmeyin;
 yedekle–geri yükle gerekir.

@@ -20,6 +20,7 @@ describe('User birimleri', () => {
     countBy: vi.fn(),
     existsBy: vi.fn(),
     save: vi.fn(),
+    update: vi.fn(),
   };
   const assignments = {
     reassignFrom: vi.fn(),
@@ -82,6 +83,11 @@ describe('User birimleri', () => {
       lock: { mode: 'for_no_key_update' },
     });
     expect(assignments.reassignFrom).toHaveBeenCalledWith(manager, 'c', 'u');
+    // Oturum iptali aynı transaction'da ve yalnızca bu kullanıcı için.
+    expect(manager.update.mock.calls[0][1]).toMatchObject({
+      companyId: 'c',
+      userId: 'u',
+    });
   });
 
   it('kilit altında Founder olmayan çağıran reddedilir', async () => {

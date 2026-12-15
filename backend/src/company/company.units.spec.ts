@@ -23,7 +23,7 @@ describe('Company birimleri', () => {
     expect(
       await errors(CreateCompanyDto, {
         name: 'a',
-        founder: { fullName: 'F', email: ' F@X.com ' },
+        founder: { fullName: 'F' },
       }),
     ).toEqual([]);
   });
@@ -64,6 +64,7 @@ describe('Company birimleri', () => {
 
   it('create iki kaydı aynı transaction yöneticisiyle yazar', async () => {
     const manager = {
+      findOneByOrFail: vi.fn().mockResolvedValue({ id: 'h', email: 'f@x.com' }),
       create: vi.fn((_, value) => value),
       save: vi
         .fn()
@@ -74,14 +75,16 @@ describe('Company birimleri', () => {
       transaction: vi.fn((work: (m: unknown) => unknown) => work(manager)),
     };
     const service = new CompanyService({} as never, dataSource as never);
-    const result = await service.create({
+    const result = await service.create('h', {
       name: 'a',
-      founder: { fullName: 'F', email: 'f@x.com' },
+      founder: { fullName: 'F' },
     });
     expect(dataSource.transaction).toHaveBeenCalledOnce();
     expect(manager.save.mock.calls[1][1]).toMatchObject({
       companyId: 'c',
       role: 'FOUNDER',
+      email: 'f@x.com',
+      accountId: 'h',
     });
     expect(result.founder).toMatchObject({ id: 'u' });
   });

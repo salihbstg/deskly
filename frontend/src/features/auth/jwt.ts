@@ -2,10 +2,13 @@ import { SESSION_TYPES, type SessionType } from './types'
 
 export interface TokenClaims {
   sub: string
-  companyId: string
+  /** Yalnızca hesap token'ında yoktur. */
+  companyId?: string
   type: SessionType
   /** Saniye. */
   exp: number
+  /** Sunucudaki oturum. */
+  sid?: string
 }
 
 /**
@@ -20,13 +23,19 @@ export function decodeToken(token: string): TokenClaims | null {
       atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')),
     )
     if (typeof value !== 'object' || value === null) return null
-    const { sub, companyId, type, exp } = value as Partial<TokenClaims>
+    const { sub, companyId, type, exp, sid } = value as Partial<TokenClaims>
     const sessionType = SESSION_TYPES.find((item) => item === type)
     return typeof sub === 'string' &&
-      typeof companyId === 'string' &&
       typeof exp === 'number' &&
-      sessionType
-      ? { sub, companyId, type: sessionType, exp }
+      sessionType &&
+      (sessionType === 'account' || typeof companyId === 'string')
+      ? {
+          sub,
+          ...(typeof companyId === 'string' && { companyId }),
+          type: sessionType,
+          exp,
+          ...(typeof sid === 'string' && { sid }),
+        }
       : null
   } catch {
     return null

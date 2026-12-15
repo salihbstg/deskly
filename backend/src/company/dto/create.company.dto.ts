@@ -1,25 +1,19 @@
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   IsDefined,
-  IsEmail,
   IsNotEmpty,
   IsObject,
   IsString,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
-import { toNormalizedEmail } from '../../common/normalize-email.js';
 
+/** E-posta istekten alınmaz: kurucunun adresi oturumdaki hesabınkidir. */
 export class CreateFounderDto {
   @IsString({ message: 'Kurucu adı bir metin olmalıdır.' })
   @IsNotEmpty({ message: 'Kurucu adı boş bırakılamaz.' })
   @MaxLength(150)
   fullName: string;
-
-  @Transform(toNormalizedEmail)
-  @IsEmail({}, { message: 'Geçerli bir kurucu e-postası giriniz.' })
-  @MaxLength(254)
-  email: string;
 }
 
 export class CreateCompanyDto {

@@ -23,6 +23,10 @@ import { VerificationPurpose } from '../enums/verification-purpose.enum.js';
   'chk_email_verifications_ticket',
   `("purpose" = 'TICKET_ACCESS') = ("ticket_id" IS NOT NULL)`,
 )
+@Check(
+  'chk_email_verifications_company',
+  `("purpose" IN ('ACCOUNT_SETUP', 'PASSWORD_RESET')) = ("company_id" IS NULL)`,
+)
 @Check('chk_email_verifications_expiry', `"expires_at" > "created_at"`)
 @Check(
   'chk_email_verifications_consumed',
@@ -35,9 +39,10 @@ export class EmailVerification {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'company_id', type: 'uuid' })
+  /** Yalnızca hesap e-postalarında boştur. */
+  @Column({ name: 'company_id', type: 'uuid', nullable: true })
   @ForeignKey(() => Company, { onDelete: 'RESTRICT' })
-  companyId: string;
+  companyId: string | null;
 
   @Column({ name: 'ticket_id', type: 'uuid', nullable: true })
   ticketId: string | null;

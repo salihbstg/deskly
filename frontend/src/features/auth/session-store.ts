@@ -1,7 +1,11 @@
-import { decodeToken } from './jwt'
+import { decodeToken, type TokenClaims } from './jwt'
 import { SESSION_TYPES, type SessionType } from './types'
 
-export const tokenKey = (type: SessionType) => `deskly.token.${type}`
+/**
+ * Oturumun izi: "{oturum}:{özne}". Gizli değildir; sayfa yenilenince sessiz
+ * yenileme denenip denenmeyeceğini ve diğer sekmelerdeki değişikliği gösterir.
+ */
+export const hintKey = (type: SessionType) => `deskly.session.${type}`
 /** Giriş sayfasına yönlendirebilmek için son şirket; gizli bilgi değildir. */
 const companyKey = (type: SessionType) => `deskly.company.${type}`
 
@@ -14,6 +18,16 @@ export type GuestEndReason = 'closed' | 'revoked'
  * değişince kaybolmasın diye tutulur.
  */
 let guestDraft = ''
+
+/** Access token yalnızca bellektedir; hiçbir depoya yazılmaz. */
+const tokens = new Map<SessionType, string>()
+/** Oturum kapandıkça artar: geciken bir yenileme oturumu geri açamaz. */
+const generations: Record<SessionType, number> = {
+  staff: 0,
+  customer: 0,
+  guest: 0,
+  account: 0,
+}
 
 type Listener = (type: SessionType) => void
 
@@ -29,21 +43,42 @@ function read(key: string) {
   }
 }
 
-const isUsable = (type: SessionType, token: string) => {
-  const claims = decodeToken(token)
-  return claims?.type === type && claims.exp * 1000 > Date.now()
+// Önceki sürüm access token'ı localStorage'da tutuyordu.
+try {
+  SESSION_TYPES.forEach((type) =>
+    localStorage.removeItem(`deskly.token.${type}`),
+  )
+} catch {
+  // Depolama yoksa silinecek bir şey de yoktur.
+}
+
+const hintOf = (claims: TokenClaims) =>
+  `${claims.sid ?? claims.sub}:${claims.sub}`
+
+/** Bellekteki token, başka sekme oturumu değiştirmediyse. */
+function current(type: SessionType) {
+  const token = tokens.get(type)
+  const claims = token ? decodeToken(token) : null
+  return token && claims && hintOf(claims) === read(hintKey(type))
+    ? { token, claims }
+    : null
 }
 
 function clear(type: SessionType) {
-  if (read(tokenKey(type)) === null) return
-  localStorage.removeItem(tokenKey(type))
+  const known = tokens.delete(type)
+  if (read(hintKey(type)) === null) {
+    if (known) notify(type)
+    return
+  }
+  generations[type]++
+  localStorage.removeItem(hintKey(type))
   notify(type)
 }
 
 /** Bu sekmede bilinçli çıkış yapılan türler. */
 const signedOut = new Set<SessionType>()
 
-/** Token'lar loglanmaz ve bu modül dışında localStorage'dan okunmaz. */
+/** Token'lar loglanmaz ve bu modülün dışında saklanmaz. */
 export const sessionStore = {
   clear,
 
@@ -54,49 +89,63 @@ export const sessionStore = {
       localStorage.removeItem(guestEndKey)
       guestDraft = ''
     }
+    generations[type]++
     clear(type)
   },
 
   isSignedOut: (type: SessionType) => signedOut.has(type),
 
-  /** Geçerli token; depoyu değiştirmez, render içinde güvenlidir. */
-  peek(type: SessionType) {
-    const token = read(tokenKey(type))
-    return token && isUsable(type, token) ? token : null
-  },
+  /**
+   * Bellekteki token; süresi dolmuş olabilir (yenilenir). Depoyu değiştirmez,
+   * render içinde güvenlidir.
+   */
+  peek: (type: SessionType) => current(type)?.token ?? null,
 
-  /** İstekte kullanılacak token; süresi dolmuş veya bozuk olan silinir. */
-  getToken(type: SessionType) {
-    const token = read(tokenKey(type))
-    if (!token) return null
-    if (isUsable(type, token)) return token
-    clear(type)
-    return null
-  },
+  /** Bu tarayıcıda (belki henüz token alınmamış) bir oturum var mı? */
+  hint: (type: SessionType) => read(hintKey(type)),
+
+  /** İzdeki özne; misafirde ticket kimliği. */
+  subject: (type: SessionType) => read(hintKey(type))?.split(':')[1] ?? null,
+
+  generation: (type: SessionType) => generations[type],
 
   set(type: SessionType, token: string) {
     const claims = decodeToken(token)
-    if (!claims || !isUsable(type, token)) {
+    if (claims?.type !== type || claims.exp * 1000 <= Date.now()) {
       throw new Error(
         'Oturum açılamadı. Cihazınızın saatini kontrol edip yeni bağlantı isteyin.',
       )
     }
+    // Aynı oturumun token'ı zaten bellekte mi?
+    const known =
+      current(type) !== null && read(hintKey(type)) === hintOf(claims)
     signedOut.delete(type)
     if (type === 'guest') {
       localStorage.removeItem(guestEndKey)
-      guestDraft = ''
+      // Aynı talebin yenilenen token'ı yazılmış taslağı silmez.
+      if (!known) guestDraft = ''
     }
-    localStorage.setItem(companyKey(type), claims.companyId)
-    localStorage.setItem(tokenKey(type), token)
-    notify(type)
+    if (claims.companyId) {
+      localStorage.setItem(companyKey(type), claims.companyId)
+    }
+    localStorage.setItem(hintKey(type), hintOf(claims))
+    tokens.set(type, token)
+    // Aynı oturumun yenilenmesi cache'i ve ekranı etkilemez.
+    if (!known) notify(type)
   },
 
   /**
-   * Yalnızca depodaki token hâlâ verilen token ise siler. Eski bir isteğin
+   * Yalnızca açık oturum hâlâ verilen token'ınki ise kapatır. Eski bir isteğin
    * 401 yanıtı yeni açılmış oturumu kapatamaz.
    */
   clearIfCurrent(type: SessionType, token: string, ended?: GuestEndReason) {
-    if (read(tokenKey(type)) !== token) return
+    const claims = decodeToken(token)
+    if (claims) this.end(type, hintOf(claims), ended)
+  },
+
+  /** İz hâlâ verilen oturumsa kapatır. */
+  end(type: SessionType, hint: string, ended?: GuestEndReason) {
+    if (read(hintKey(type)) !== hint) return
     // Dinleyiciler uyarılmadan önce yazılır.
     if (ended) localStorage.setItem(guestEndKey, ended)
     clear(type)
@@ -126,7 +175,10 @@ export const sessionStore = {
     const onStorage = (event: StorageEvent) => {
       for (const type of SESSION_TYPES) {
         // key === null: depo tümüyle temizlendi.
-        if (event.key === null || event.key === tokenKey(type)) listener(type)
+        if (event.key === null || event.key === hintKey(type)) {
+          if (!current(type)) tokens.delete(type)
+          listener(type)
+        }
       }
     }
     window.addEventListener('storage', onStorage)

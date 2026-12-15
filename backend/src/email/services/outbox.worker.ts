@@ -18,10 +18,12 @@ import {
   redactMailError,
 } from '../mail/mail-transport.js';
 import {
+  accountSetupEmail,
   customerMessageEmail,
   emailChangeEmail,
   loginEmail,
   newMessageEmail,
+  passwordResetEmail,
   type RequesterTarget,
   statusChangedEmail,
   ticketAccessEmail,
@@ -32,6 +34,7 @@ import {
 } from '../mail/templates.js';
 import { TOKEN_TTL_MS, TokenScope, TokenService } from './token.service.js';
 import { TicketStatus } from '../../ticket/enums/ticket-status.enum.js';
+import { Account } from '../../security/entities/account.entity.js';
 
 export const MAX_ATTEMPTS = 5;
 const BACKOFF_MINUTES = [1, 5, 15, 60];
@@ -41,10 +44,18 @@ const BATCH_SIZE = 10;
 const RESERVED_SLOTS = 2;
 
 interface MailContext {
-  companyId: string;
+  /** Yalnızca hesap e-postalarında null. */
+  companyId: string | null;
+  /** Ticket'a bağlı bildirimlerde dolu (chk_email_notifications_ticket). */
+  ticketId: string | null;
   /** Yalnızca talep sahibine giden token'sız bildirimlerde. */
   target?: RequesterTarget;
 }
+
+const ticketRef = ({ companyId, ticketId }: MailContext) => ({
+  companyId: companyId!,
+  ticketId: ticketId!,
+});
 
 // Yalnızca burada tanımlı tipler işlenir (REGISTRATION_VERIFICATION henüz
 // üretilmiyor). Her turda token'lı giriş/doğrulama e-postaları önce alınır;
@@ -64,12 +75,21 @@ const HANDLERS = {
   },
   [NotificationType.TICKET_ACCESS_LINK]: {
     purpose: VerificationPurpose.TICKET_ACCESS,
-    mail: ticketAccessEmail,
+    mail: (to: string, url: string, token: string, context: MailContext) =>
+      ticketAccessEmail(to, url, token, context.ticketId!),
   },
   [NotificationType.TICKET_VERIFICATION]: {
     purpose: VerificationPurpose.TICKET_CREATION,
     mail: (to: string, url: string, token: string, context: MailContext) =>
-      ticketVerificationEmail(to, url, token, context.companyId),
+      ticketVerificationEmail(to, url, token, context.companyId!),
+  },
+  [NotificationType.ACCOUNT_SETUP]: {
+    purpose: VerificationPurpose.ACCOUNT_SETUP,
+    mail: accountSetupEmail,
+  },
+  [NotificationType.PASSWORD_RESET]: {
+    purpose: VerificationPurpose.PASSWORD_RESET,
+    mail: passwordResetEmail,
   },
   [NotificationType.EMAIL_CHANGE]: {
     purpose: VerificationPurpose.EMAIL_CHANGE,
@@ -93,11 +113,13 @@ const HANDLERS = {
   },
   [NotificationType.TICKET_ASSIGNED]: {
     purpose: null,
-    mail: ticketAssignedEmail,
+    mail: (to: string, url: string, _token: string, context: MailContext) =>
+      ticketAssignedEmail(to, url, ticketRef(context)),
   },
   [NotificationType.TICKET_UNASSIGNED]: {
     purpose: null,
-    mail: ticketUnassignedEmail,
+    mail: (to: string, url: string, _token: string, context: MailContext) =>
+      ticketUnassignedEmail(to, url, ticketRef(context)),
   },
 } as const;
 
@@ -209,22 +231,25 @@ export class OutboxWorker {
     if (type !== NotificationType.NEW_MESSAGE) return false;
     return !(await this.dataSource.manager.existsBy(Ticket, {
       id: ticketId!,
-      companyId,
+      companyId: companyId!,
       requesterEmail: recipientEmail,
     }));
   }
 
   /** Kuyruğa alındıktan sonra değişen ve gönderimi engelleyen durumlar. */
   /**
-   * Hesaba bağlı ticket'ta müşteri portalı, aksi halde misafirin erişim
-   * bağlantısı isteme sayfası. Kapalı ticket için misafire bağlantı verilmez.
+   * Hesaba bağlı ticket'ta müşteri portalı, aksi halde misafir ticket sayfası
+   * (oturum yoksa erişim bağlantısı isteme sayfasına yönlendirir). Kapalı
+   * ticket için misafire bağlantı verilmez.
    */
   private async requesterTarget({
     type,
     companyId,
     ticketId,
   }: EmailNotification): Promise<RequesterTarget | undefined> {
-    if (!REQUESTER_TYPES.includes(type) || !ticketId) return undefined;
+    if (!REQUESTER_TYPES.includes(type) || !ticketId || !companyId) {
+      return undefined;
+    }
     const { manager } = this.dataSource;
     const ticket = await manager.findOne(Ticket, {
       select: { id: true, customerId: true, status: true },
@@ -241,15 +266,19 @@ export class OutboxWorker {
     if (account) return { account: 'customer', companyId, ticketId };
     return ticket.status === TicketStatus.CLOSED
       ? undefined
-      : { account: 'guest', companyId };
+      : { account: 'guest', companyId, ticketId };
   }
 
   private async cancellation(
     notification: EmailNotification,
     staffMessage: boolean,
   ): Promise<string | null> {
-    const { companyId, recipientEmail, type } = notification;
+    const { recipientEmail, type } = notification;
     const { manager } = this.dataSource;
+    if (notification.companyId === null) {
+      return this.staleAccountLink(notification);
+    }
+    const { companyId } = notification;
     const active = await manager.existsBy(Company, {
       id: companyId,
       isActive: true,
@@ -297,6 +326,17 @@ export class OutboxWorker {
     return blocked ? 'Gönderim iptal edildi: adres engelli.' : null;
   }
 
+  /** Kurulum yalnızca hesapsız adrese, sıfırlama yalnızca aktif hesaba. */
+  private async staleAccountLink({
+    type,
+    recipientEmail: email,
+  }: EmailNotification): Promise<string | null> {
+    const account = await this.dataSource.manager.findOneBy(Account, { email });
+    const current =
+      type === NotificationType.ACCOUNT_SETUP ? !account : account?.isActive;
+    return current ? null : 'Gönderim iptal edildi: istek güncel değil.';
+  }
+
   /**
    * Gönderimden hemen önceki son karar. Gönderim sırasında kilit tutulmaz
    * (şirketin tüm yazmaları e-posta sağlayıcısını beklerdi); bundan sonra
@@ -311,7 +351,7 @@ export class OutboxWorker {
   }: EmailNotification): Promise<string | null> {
     const { manager } = this.dataSource;
     const employee = await manager.findOneBy(User, {
-      companyId,
+      companyId: companyId!,
       email: recipientEmail,
       role: UserRole.EMPLOYEE,
       isActive: true,
@@ -319,7 +359,7 @@ export class OutboxWorker {
     if (!employee) return 'Gönderim iptal edildi: alıcı aktif çalışan değil.';
     const holds = await manager.existsBy(Ticket, {
       id: ticketId!,
-      companyId,
+      companyId: companyId!,
       assigneeId: employee.id,
     });
     // En son: kayıt sahiplenildikten sonra atama transaction'ı iptal etmiş
@@ -395,9 +435,13 @@ export class OutboxWorker {
       raw = token?.raw;
       const appUrl =
         this.config.get<string>('APP_URL') ?? 'http://localhost:3000';
-      const template = staffMessage ? customerMessageEmail : mail;
+      const template: typeof mail = staffMessage
+        ? (to, url, _token, context) =>
+            customerMessageEmail(to, url, ticketRef(context))
+        : mail;
       const context: MailContext = {
         companyId: notification.companyId,
+        ticketId: notification.ticketId,
         target: staffMessage
           ? undefined
           : await this.requesterTarget(notification),

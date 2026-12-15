@@ -22,7 +22,9 @@ export function makeToken(
   type: SessionType,
   { sub = 'u1', exp = Math.floor(Date.now() / 1000) + 3600 } = {},
 ) {
-  return `${encode({ alg: 'HS256' })}.${encode({ sub, companyId: COMPANY_ID, type, exp })}.imza`
+  // Hesap token'ı şirket taşımaz.
+  const companyId = type === 'account' ? undefined : COMPANY_ID
+  return `${encode({ alg: 'HS256' })}.${encode({ sub, companyId, type, exp })}.imza`
 }
 
 export const signIn = (type: SessionType, token = makeToken(type)) => {
@@ -51,6 +53,11 @@ export const principals = {
     type: 'GUEST',
     ticketId: 't1',
     ...company,
+  }),
+  account: (): PrincipalMap['account'] => ({
+    type: 'ACCOUNT',
+    accountId: 'u1',
+    email: person.email,
   }),
 }
 

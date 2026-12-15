@@ -214,7 +214,7 @@ describe('Customer ve Guest kimlik doğrulama (e2e)', () => {
   });
 
   describe('Guest', () => {
-    it('token yalnızca açık POST ile tüketilir; JWT 1 saatlik ve ticketa bağlı', async () => {
+    it('token yalnızca açık POST ile tüketilir; JWT 15 dakikalık ve ticketa bağlı', async () => {
       const { a, ticket, token } = await guest();
       const [row] = await seed.sql(
         `SELECT token_hash, ticket_id,
@@ -241,7 +241,7 @@ describe('Customer ve Guest kimlik doğrulama (e2e)', () => {
         companyId: a.id,
         type: 'guest',
       });
-      expect(payload.exp - payload.iat).toBe(3600);
+      expect(payload.exp - payload.iat).toBe(900);
       expect(await unused(a.id)).toHaveLength(0);
       await openSession(token).expect(401);
       await probe(ticket.id, jwt).expect(200);

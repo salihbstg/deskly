@@ -9,14 +9,14 @@ import { publicCompanyQuery } from '@/features/company/queries'
 
 import { sessionStore } from '../session-store'
 import { signInPath } from '../sign-in-path'
-import { SESSION_TYPES, type SessionType } from '../types'
+import { COMPANY_SESSION_TYPES, type CompanySessionType } from '../types'
 
-const OPEN: Record<SessionType, { to: string; label: string }> = {
+const OPEN: Record<CompanySessionType, { to: string; label: string }> = {
   staff: { to: '/app', label: 'Personel paneline git' },
   customer: { to: '/portal', label: 'Destek taleplerime git' },
   guest: { to: '/guest/ticket', label: 'Misafir talebime git' },
 }
-const SIGN_IN: Record<SessionType, string> = {
+const SIGN_IN: Record<CompanySessionType, string> = {
   staff: 'Personel girişi',
   customer: 'Müşteri girişi',
   guest: 'Misafir erişimi',
@@ -31,9 +31,11 @@ export function LoginPage() {
   const navigate = useNavigate()
   const [value, setValue] = useState('')
   const [error, setError] = useState<string>()
-  const sessions = SESSION_TYPES.filter((type) => sessionStore.peek(type))
-  const known = new Map<string, SessionType[]>()
-  for (const type of SESSION_TYPES) {
+  const sessions = COMPANY_SESSION_TYPES.filter((type) =>
+    sessionStore.hint(type),
+  )
+  const known = new Map<string, CompanySessionType[]>()
+  for (const type of COMPANY_SESSION_TYPES) {
     const id = sessionStore.lastCompanyId(type)
     if (id) known.set(id, [...(known.get(id) ?? []), type])
   }
@@ -101,7 +103,7 @@ function KnownCompany({
   types,
 }: {
   companyId: string
-  types: SessionType[]
+  types: CompanySessionType[]
 }) {
   const company = useQuery(publicCompanyQuery(companyId))
   // Silinmiş veya pasif şirket listelenmez.

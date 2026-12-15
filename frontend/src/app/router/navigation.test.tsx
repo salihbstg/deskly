@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
-import type { SessionType, StaffRole } from '@/features/auth/types'
+import type { CompanySessionType, StaffRole } from '@/features/auth/types'
 import { mockCompany } from '@/test/company'
 import { renderApp } from '@/test/render-app'
 import { mockRequester } from '@/test/requester'
@@ -19,7 +19,7 @@ const links = async (label: string) =>
     .getAllByRole('link')
     .map((link) => [link.textContent, link.getAttribute('href')])
 
-function open(type: SessionType, path: string, role?: StaffRole) {
+function open(type: CompanySessionType, path: string, role?: StaffRole) {
   mockStaffLists()
   signIn(type)
   mockMe(() =>

@@ -78,6 +78,41 @@ describe('Users (e2e)', () => {
     expect(updated.body).toMatchObject({ fullName: 'Veli', role: 'EMPLOYEE' });
   });
 
+  it('hesaba bağlı üyeliğin e-postası değiştirilemez', async () => {
+    const company = await seed.company();
+    const account = await seed.account();
+    await seed.sql('UPDATE users SET email=$1, account_id=$2 WHERE id=$3', [
+      account.email,
+      account.id,
+      company.founderId,
+    ]);
+    const patch = (body: object) =>
+      http().patch(`/users/${company.founderId}`).set(company.auth).send(body);
+
+    await patch({ email: 'yeni@x.com' })
+      .expect(409)
+      .expect((res) => expect(res.body.code).toBe('EMAIL_LINKED_TO_ACCOUNT'));
+    // Ad değişir; aynı adresin farklı yazımı değişiklik sayılmaz.
+    await patch({
+      fullName: 'Yeni Ad',
+      email: account.email.toUpperCase(),
+    }).expect(200);
+    const [row] = await seed.sql(
+      'SELECT email, full_name, account_id FROM users WHERE id=$1',
+      [company.founderId],
+    );
+    expect(row).toEqual({
+      email: account.email,
+      full_name: 'Yeni Ad',
+      account_id: account.id,
+    });
+    // Bağlantı bilgisi yanıtlarda görünmez.
+    const res = await http()
+      .get(`/users/${company.founderId}`)
+      .set(company.auth);
+    expect(res.body).not.toHaveProperty('accountId');
+  });
+
   it('başka şirketin kullanıcısına hiçbir işlem yapılamaz', async () => {
     const a = await seed.company();
     const b = await seed.company();

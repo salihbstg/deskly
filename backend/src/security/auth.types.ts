@@ -15,6 +15,8 @@ export interface JwtPayload {
   type: 'staff' | 'customer';
   /** Müşteri oturum sürümü; yoksa 0 sayılır. */
   ver?: number;
+  /** Sunucudaki oturum; iptal edilirse token da geçmez. */
+  sid?: string;
 }
 
 export interface GuestJwtPayload {
@@ -24,4 +26,18 @@ export interface GuestJwtPayload {
   ticketId: string;
   /** Ticket erişim sürümü; yoksa 0 sayılır. */
   ver?: number;
+  sid?: string;
+}
+
+/** Sistem genelindeki hesap; şirkete ait hiçbir veriye erişim vermez. */
+export interface AccountJwtPayload {
+  sub: string;
+  type: 'account';
+  sid: string;
+}
+
+/** Yalnızca @Accounts() route'larında `request.auth` olur. */
+export interface AccountContext {
+  type: 'account';
+  id: string;
 }

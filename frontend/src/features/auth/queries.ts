@@ -7,8 +7,8 @@ import type { TokenClaims } from './jwt'
 import type { SessionType } from './types'
 
 /**
- * Kimlikli tüm query anahtarları bununla başlar: o türün token'ı değişince
- * veya silinince cache'leri de silinir.
+ * Kimlikli tüm query anahtarları bununla başlar: o türün oturumu değişince
+ * veya kapanınca cache'leri de silinir.
  */
 export const sessionKey = (type: SessionType) => ['session', type] as const
 
@@ -17,7 +17,8 @@ export const meQuery = <T extends SessionType>(
   claims: TokenClaims | null,
 ) =>
   queryOptions({
-    queryKey: [...sessionKey(type), 'me', claims?.sub, claims?.exp],
+    // Token yenilenince değişmez: açık ekranlar ve formlar korunur.
+    queryKey: [...sessionKey(type), 'me', claims?.sub, claims?.companyId],
     queryFn: async ({ signal }) => {
       const principal = await getMe(type, signal)
       if (principal?.type !== type.toUpperCase()) {

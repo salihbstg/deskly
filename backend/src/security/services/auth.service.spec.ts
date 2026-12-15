@@ -10,6 +10,7 @@ describe('AuthService', () => {
   const jwt = { signAsync: vi.fn().mockResolvedValue('jwt') };
   const tokens = { consume: vi.fn() };
   const notifications = { enqueue: vi.fn() };
+  const sessions = { create: vi.fn() };
   const service = () =>
     new AuthService(
       dataSource as never,
@@ -17,6 +18,7 @@ describe('AuthService', () => {
       tokens as never,
       notifications as never,
       new RateLimitService(),
+      sessions as never,
     );
 
   beforeEach(() => vi.clearAllMocks());
@@ -56,14 +58,21 @@ describe('AuthService', () => {
     tokens.consume.mockResolvedValue({ companyId: 'c', email: 'a@b.com' });
     manager.findOneBy.mockResolvedValue({ id: 'u', companyId: 'c' });
     manager.existsBy.mockResolvedValue(true);
+    sessions.create.mockResolvedValue({
+      sid: 's',
+      refreshToken: 'r',
+      maxAgeMs: 1,
+    });
     await expect(service().createSession('staff', 't')).resolves.toEqual({
       accessToken: 'jwt',
-      tokenType: 'Bearer',
+      refreshToken: 'r',
+      maxAgeMs: 1,
     });
     expect(jwt.signAsync).toHaveBeenCalledWith({
       sub: 'u',
       companyId: 'c',
       type: 'staff',
+      sid: 's',
     });
   });
 });

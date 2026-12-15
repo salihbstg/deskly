@@ -14,10 +14,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
-import type { AuthContext } from '../../security/auth.types.js';
+import type { AccountContext, AuthContext } from '../../security/auth.types.js';
 import {
+  Accounts,
   CurrentAuth,
-  Public,
   Roles,
 } from '../../security/decorators/auth.decorators.js';
 import { UserRole } from '../../user/enums/user-role.enum.js';
@@ -30,12 +30,16 @@ import { ListCompaniesQueryDto } from '../dto/list.companies.query.dto.js';
 export class CompanyController {
   constructor(private readonly companyService: CompanyService) {}
 
+  /** Doğrulanmış hesap ister; hesap oturumu yine şirket verisi okuyamaz. */
   @Post()
-  @Public()
+  @Accounts()
   @UseGuards(RateLimitGuard)
   @RateLimit(5, 60 * 60)
-  createCompany(@Body() createCompanyDto: CreateCompanyDto) {
-    return this.companyService.create(createCompanyDto);
+  createCompany(
+    @CurrentAuth() auth: AccountContext,
+    @Body() createCompanyDto: CreateCompanyDto,
+  ) {
+    return this.companyService.create(auth.id, createCompanyDto);
   }
 
   @Get()

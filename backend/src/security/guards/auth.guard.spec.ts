@@ -18,6 +18,7 @@ describe('AuthGuard', () => {
   const customers = { findOneBy: vi.fn() };
   const companies = { existsBy: vi.fn() };
   const tickets = { findOne: vi.fn() };
+  const sessions = { existsBy: vi.fn() };
   const guard = new AuthGuard(
     new Reflector(),
     jwt as never,
@@ -25,6 +26,7 @@ describe('AuthGuard', () => {
     customers as never,
     companies as never,
     tickets as never,
+    sessions as never,
   );
 
   const run = (handler: keyof Routes, authorization?: string) =>
@@ -104,6 +106,28 @@ describe('AuthGuard', () => {
 
     tickets.findOne.mockResolvedValue({ id: 't', status: TicketStatus.OPEN });
     await expect(attempt()).resolves.toBe(true);
+  });
+
+  it('sid taşıyan token iptal edilmiş oturumla geçmez', async () => {
+    signedIn(UserRole.FOUNDER);
+    jwt.verifyAsync.mockResolvedValue({
+      sub: 'u',
+      companyId: 'c',
+      type: 'staff',
+      sid: 's',
+    });
+    sessions.existsBy.mockResolvedValue(false);
+    await expect(run('founder', 'Bearer x')).rejects.toThrow(
+      UnauthorizedException,
+    );
+    sessions.existsBy.mockResolvedValue(true);
+    await expect(run('founder', 'Bearer x')).resolves.toBe(true);
+    expect(sessions.existsBy.mock.calls[0][0]).toMatchObject({
+      id: 's',
+      companyId: 'c',
+      userId: 'u',
+      subjectType: 'STAFF',
+    });
   });
 
   it('kullanıcı sorgusu JWT şirketiyle sınırlıdır', async () => {

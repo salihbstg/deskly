@@ -92,18 +92,18 @@ export function TicketConversation({
         }
         attachments={messages.data.flatMap((message) => message.attachments)}
         submit={async (content, files) => {
-          const token = sessionStore.peek(type)
+          const session = sessionStore.hint(type)
           try {
             return await sendMyMessage(type, ticketId, content, files)
           } catch (error) {
             // Misafir için kapalı talep erişimi bitirir; nedeni yalnız burada kesindir.
             if (
               type === 'guest' &&
-              token &&
+              session &&
               error instanceof ApiError &&
               error.code === 'TICKET_CLOSED'
             ) {
-              sessionStore.clearIfCurrent(type, token, 'closed')
+              sessionStore.end(type, session, 'closed')
             }
             throw error
           }

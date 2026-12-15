@@ -1,6 +1,15 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsString, IsUUID, Length, MaxLength } from 'class-validator';
+import {
+  IsEmail,
+  IsIn,
+  IsString,
+  IsUUID,
+  Length,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
 import { toNormalizedEmail } from '../../common/normalize-email.js';
+import { SESSION_TYPES, type SessionType } from '../session-scope.js';
 
 export class LoginRequestDto {
   @IsUUID(undefined, { message: 'companyId geçerli bir UUID olmalıdır.' })
@@ -16,4 +25,14 @@ export class CreateSessionDto {
   @IsString()
   @Length(20, 200, { message: 'Geçersiz token.' })
   token: string;
+}
+
+/** Hangi oturumun yenileneceği veya kapatılacağı. */
+export class SessionScopeDto {
+  @IsIn(SESSION_TYPES, { message: 'Geçersiz oturum türü.' })
+  type: SessionType;
+
+  @ValidateIf((dto: SessionScopeDto) => dto.type === 'guest')
+  @IsUUID(undefined, { message: 'ticketId geçerli bir UUID olmalıdır.' })
+  ticketId?: string;
 }

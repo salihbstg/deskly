@@ -189,19 +189,24 @@ describe('Merkezi hata yönetimi (e2e)', () => {
   });
 
   it('doğrulama: çoklu ve iç içe hatalar, değerler yansımaz', async () => {
+    // Hesap uçları kimliksizdir: biçimsiz adres doğrulamaya takılır.
+    const account = await http()
+      .post('/auth/account/setup-requests')
+      .send({ email: 'gizli-adres' });
+    expectError(account, 400, 'VALIDATION_ERROR');
+    expect(account.text).not.toContain('gizli');
+
+    const { auth } = await seeder(context).account();
     const res = await http()
       .post('/companies')
-      .send({ name: '', founder: { fullName: '', email: 'gizli-adres' } });
+      .set(auth)
+      .send({ name: '', founder: { fullName: '' } });
     const body = expectError(res, 400, 'VALIDATION_ERROR');
     expect(body.message).toBe('Gönderilen bilgiler geçersiz.');
     expect(body.details).toEqual(
       expect.arrayContaining([
         { field: 'name', message: 'Şirket adı boş bırakılamaz.' },
         { field: 'founder.fullName', message: 'Kurucu adı boş bırakılamaz.' },
-        {
-          field: 'founder.email',
-          message: 'Geçerli bir kurucu e-postası giriniz.',
-        },
       ]),
     );
     expect(res.text).not.toContain('gizli');

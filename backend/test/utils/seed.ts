@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
 import { createTestApp } from './test-app.js';
 
@@ -64,5 +65,19 @@ export function seeder(context: Context) {
       return { id: id as string, email };
     });
   };
-  return { sql, sign, bearer, user, company, ticket };
+  /** Doğrulanmış hesap ve açık hesap oturumu. */
+  const account = async (email = `a${randomUUID()}@x.com`) => {
+    const id = await insert(
+      `INSERT INTO accounts(email,password_hash,email_verified_at)
+       VALUES ($1,'x',now())`,
+      [email],
+    );
+    const sid = await insert(
+      `INSERT INTO auth_sessions(subject_type,account_id,last_used_at,idle_expires_at,absolute_expires_at)
+       VALUES ('ACCOUNT',$1,now(),now() + interval '1 day',now() + interval '1 day')`,
+      [id],
+    );
+    return { id, email, auth: await sign({ sub: id, type: 'account', sid }) };
+  };
+  return { sql, sign, bearer, user, company, ticket, account };
 }

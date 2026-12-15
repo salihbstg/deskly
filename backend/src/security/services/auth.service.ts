@@ -12,6 +12,7 @@ import { User } from '../../user/entities/user.entity.js';
 import { JwtPayload } from '../auth.types.js';
 import { ErrorCode } from '../../common/errors/error-code.js';
 import { requestTag } from '../../common/request-context.js';
+import { SessionService } from './session.service.js';
 
 export type AccountType = JwtPayload['type'];
 
@@ -38,6 +39,7 @@ export class AuthService {
     private readonly tokens: TokenService,
     private readonly notifications: NotificationService,
     private readonly rateLimit: RateLimitService,
+    private readonly sessions: SessionService,
   ) {}
 
   /**
@@ -75,9 +77,9 @@ export class AuthService {
     });
   }
 
-  async createSession(type: AccountType, rawToken: string) {
+  async createSession(type: AccountType, rawToken: string, userAgent?: string) {
     const { entity, purpose } = ACCOUNTS[type];
-    const account = await this.dataSource.transaction(async (manager) => {
+    const opened = await this.dataSource.transaction(async (manager) => {
       const token = await this.tokens.consume(manager, rawToken, purpose);
       if (!token) return null;
       const found = await manager.findOneBy<User | Customer>(entity, {
@@ -102,23 +104,34 @@ export class AuthService {
           { emailVerifiedAt: new Date() },
         );
       }
-      return found;
+      const session = await this.sessions.create(manager, {
+        type,
+        companyId: found.companyId,
+        subjectId: found.id,
+        version: 'sessionVersion' in found ? found.sessionVersion : 0,
+        userAgent,
+      });
+      return { account: found, session };
     });
-    if (!account) {
+    if (!opened) {
       throw new UnauthorizedException('Bağlantı geçersiz veya süresi dolmuş.', {
         errorCode: ErrorCode.VERIFICATION_LINK_INVALID,
       });
     }
 
+    const { account, session } = opened;
+    const { sid, refreshToken, maxAgeMs } = session;
     const payload: JwtPayload = {
       sub: account.id,
       companyId: account.companyId,
       type,
       ...('sessionVersion' in account && { ver: account.sessionVersion }),
+      sid,
     };
     return {
       accessToken: await this.jwtService.signAsync(payload),
-      tokenType: 'Bearer',
+      refreshToken,
+      maxAgeMs,
     };
   }
 }

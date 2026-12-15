@@ -1,10 +1,15 @@
 import type { SessionType } from './types'
 
 /** Her oturum türünün dönebileceği alan ve varsayılan sayfası. */
-const AREAS: Record<SessionType, { root: string; home: string }> = {
+const AREAS: Record<
+  SessionType,
+  { root: string; home: string; also?: string[] }
+> = {
   staff: { root: '/app', home: '/app' },
   customer: { root: '/portal', home: '/portal' },
   guest: { root: '/guest', home: '/guest/ticket' },
+  // Şirket kaydı hesap oturumu ister.
+  account: { root: '/account', home: '/account', also: ['/register'] },
 }
 
 const key = (type: SessionType) => `deskly.returnTo.${type}`
@@ -13,11 +18,14 @@ const LOCAL = 'http://app.invalid'
 
 /** Yalnızca uygulama içi ve oturumun alanındaki yollar; aksi halde ana sayfa. */
 export function safeReturnTo(value: unknown, type: SessionType): string {
-  const { root, home } = AREAS[type]
+  const { root, home, also } = AREAS[type]
   if (typeof value !== 'string' || !value.startsWith('/')) return home
   // URL ayrıştırması "//host", "/\host" ve "/../" hilelerini açığa çıkarır.
   const url = new URL(value, LOCAL)
-  const inside = url.pathname === root || url.pathname.startsWith(`${root}/`)
+  const inside =
+    url.pathname === root ||
+    url.pathname.startsWith(`${root}/`) ||
+    also?.includes(url.pathname)
   return url.origin === LOCAL && inside ? url.pathname + url.search : home
 }
 

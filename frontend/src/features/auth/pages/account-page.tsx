@@ -1,13 +1,16 @@
 import { PageHeader } from '@/components/shared/page-header'
 
 import { useCustomerPrincipal, useStaffPrincipal } from '../principal'
+import { SessionList } from '../session-list'
 
 const ROLES = { FOUNDER: 'Kurucu', EMPLOYEE: 'Çalışan' }
 
 function Account({
+  type,
   rows,
   note,
 }: {
+  type: 'staff' | 'customer'
   rows: [string, string][]
   note: string
 }) {
@@ -23,6 +26,7 @@ function Account({
         ))}
       </dl>
       <p className="text-sm text-muted-foreground">{note}</p>
+      <SessionList type={type} />
     </div>
   )
 }
@@ -31,6 +35,7 @@ export function StaffAccountPage() {
   const { fullName, email, companyName, role } = useStaffPrincipal()
   return (
     <Account
+      type="staff"
       rows={[
         ['Ad soyad', fullName],
         ['E-posta', email],
@@ -50,6 +55,7 @@ export function CustomerAccountPage() {
   const { fullName, email, companyName } = useCustomerPrincipal()
   return (
     <Account
+      type="customer"
       rows={[
         ['Ad soyad', fullName],
         ['E-posta', email],

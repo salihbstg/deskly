@@ -69,12 +69,18 @@ export function RequireSession({
   }
 }
 
-/** Şirket biliniyorsa giriş sayfasına yönlendirir, bilinmiyorsa açıklar. */
+/** Gidilecek giriş sayfası; şirket girişinde şirket bilinmiyorsa null. */
+function signInTarget(type: SessionType) {
+  if (type === 'account') return '/account/login'
+  const companyId = sessionStore.lastCompanyId(type)
+  return companyId ? signInPath(type, companyId) : null
+}
+
+/** Giriş sayfası biliniyorsa yönlendirir, bilinmiyorsa açıklar. */
 function SignInRedirect({ type }: { type: SessionType }) {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
-  const companyId = sessionStore.lastCompanyId(type)
-  const target = companyId ? signInPath(type, companyId) : null
+  const target = signInTarget(type)
 
   useEffect(() => {
     if (!sessionStore.isSignedOut(type)) {

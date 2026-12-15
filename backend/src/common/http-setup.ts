@@ -58,6 +58,8 @@ export function parseCorsOrigins(value?: string): string[] {
 /** main.ts ve E2E testlerinin ortak HTTP ayarları. */
 export function configureApp(app: NestExpressApplication): void {
   const config = app.get(ConfigService);
+  // Kullanılan yazılımı yanıtlarda bildirme.
+  app.disable('x-powered-by');
   // Diğer her şeyden önce: hatalar ve loglar istek kimliğini taşır.
   app.use(requestContext);
   app.useGlobalPipes(
@@ -75,6 +77,8 @@ export function configureApp(app: NestExpressApplication): void {
   if (origin.length) {
     app.enableCors({
       origin,
+      // Ayrı origin'deki arayüz refresh çerezini gönderebilsin.
+      credentials: true,
       exposedHeaders: ['Content-Disposition', 'Retry-After', REQUEST_ID_HEADER],
     });
   }

@@ -1,15 +1,14 @@
+import { useMutation } from '@tanstack/react-query'
 import { LogOut } from 'lucide-react'
+
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 import { forgetReturnTo } from './return-to'
-import { sessionStore } from './session-store'
+import { logout } from './session-refresh'
 import type { SessionType } from './types'
 
-/**
- * Backend'de logout endpoint'i yoktur: token yalnızca bu tarayıcıdan silinir,
- * süresi dolana kadar sunucuda geçerli kalır.
- */
+/** Oturumu sunucuda da kapatır. */
 export function SignOutButton({
   type,
   compact = false,
@@ -23,20 +22,31 @@ export function SignOutButton({
   className?: string
 }) {
   // Yönlendirmeyi, oturumun kapandığını gören guard yapar.
-  const signOut = () => {
-    forgetReturnTo(type)
-    sessionStore.signOut(type)
-  }
+  const signOut = useMutation({
+    mutationFn: () => {
+      forgetReturnTo(type)
+      return logout(type)
+    },
+    networkMode: 'always',
+  })
 
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className={cn('text-muted-foreground', className)}
-      onClick={signOut}
-    >
-      <LogOut aria-hidden="true" />
-      <span className={cn(compact && 'max-sm:sr-only')}>{label}</span>
-    </Button>
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        className={cn('text-muted-foreground', className)}
+        disabled={signOut.isPending}
+        onClick={() => signOut.mutate()}
+      >
+        <LogOut aria-hidden="true" />
+        <span className={cn(compact && 'max-sm:sr-only')}>{label}</span>
+      </Button>
+      {signOut.isError && (
+        <p role="alert" className="text-xs text-destructive">
+          Çıkış yapılamadı. Tekrar deneyin.
+        </p>
+      )}
+    </>
   )
 }

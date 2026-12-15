@@ -2,7 +2,8 @@ import { AuthController } from './auth.controller.js';
 
 describe('AuthController', () => {
   const service = { requestLogin: vi.fn(), createSession: vi.fn() };
-  const controller = new AuthController(service as never);
+  const cookies = { open: vi.fn() };
+  const controller = new AuthController(service as never, cookies as never);
   const dto = { companyId: 'c', email: 'a@b.com' };
 
   beforeEach(() => vi.clearAllMocks());
@@ -17,12 +18,28 @@ describe('AuthController', () => {
     ]);
   });
 
-  it('oturum isteklerini hesap türüyle iletir', () => {
-    void controller.createStaffSession({ token: 't' });
-    void controller.createCustomerSession({ token: 't' });
+  it('oturum isteklerini hesap türüyle iletir ve çerez katmanına verir', async () => {
+    const req = { headers: { 'user-agent': 'ua' } };
+    const res = {};
+    const issued = { accessToken: 'jwt' };
+    service.createSession.mockResolvedValue(issued);
+    await controller.createStaffSession(
+      { token: 't' },
+      req as never,
+      res as never,
+    );
+    await controller.createCustomerSession(
+      { token: 't' },
+      req as never,
+      res as never,
+    );
     expect(service.createSession.mock.calls).toEqual([
-      ['staff', 't'],
-      ['customer', 't'],
+      ['staff', 't', 'ua'],
+      ['customer', 't', 'ua'],
+    ]);
+    expect(cookies.open.mock.calls).toEqual([
+      [req, res, 'deskly_rt_staff', issued],
+      [req, res, 'deskly_rt_customer', issued],
     ]);
   });
 });

@@ -6,6 +6,7 @@ import {
 import { DataSource, EntityManager } from 'typeorm';
 import { paginate, PaginationQueryDto } from '../../common/pagination.js';
 import { conflictOnDuplicate } from '../../common/unique-violation.js';
+import { revokeStaffSessions } from '../../security/session-revocation.js';
 import { staffTransaction } from '../../security/staff-transaction.js';
 import { TicketAssignmentService } from '../../ticket/services/ticket-assignment.service.js';
 import { CreateUserDto, UpdateUserDto } from '../dto/user.dto.js';
@@ -90,6 +91,13 @@ export class UserService {
   ) {
     return this.locked(companyId, actorId, async (manager) => {
       const user = await this.find(manager, companyId, id);
+      // Adres değişirse satır başka bir kişinin hesabına bağlı kalırdı.
+      if (user.accountId && email !== undefined && email !== user.email) {
+        throw new ConflictException(
+          'Bu üyelik bir hesaba bağlı; e-posta adresi buradan değiştirilemez.',
+          { errorCode: ErrorCode.EMAIL_LINKED_TO_ACCOUNT },
+        );
+      }
       manager.merge(User, user, { email, fullName });
       return view(await manager.save(user));
     }).catch(conflictOnDuplicate(DUPLICATE));
@@ -118,6 +126,7 @@ export class UserService {
       await this.keepOneFounder(manager, user);
       user.isActive = false;
       await manager.save(user);
+      await revokeStaffSessions(manager, companyId, id);
       await this.assignments.reassignFrom(manager, companyId, id);
     });
   }
