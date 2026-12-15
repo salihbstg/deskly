@@ -4,12 +4,16 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { RateLimit, RateLimitGuard } from '../../common/rate-limit.js';
 import { Public } from '../decorators/auth.decorators.js';
 import { CreateSessionDto, LoginRequestDto } from '../dto/auth.dto.js';
 import { TicketAccessService } from '../services/ticket-access.service.js';
+import { cookieName, SessionCookies } from '../session-cookies.js';
 
 const ACCEPTED = {
   message: 'Açık bir ticket varsa erişim bağlantısı e-posta ile gönderilecek.',
@@ -19,7 +23,10 @@ const ACCEPTED = {
 @UseGuards(RateLimitGuard)
 @Controller('auth')
 export class TicketAccessController {
-  constructor(private readonly access: TicketAccessService) {}
+  constructor(
+    private readonly access: TicketAccessService,
+    private readonly cookies: SessionCookies,
+  ) {}
 
   @Post('ticket-verification-requests')
   @RateLimit(10, 15 * 60)
@@ -42,7 +49,16 @@ export class TicketAccessController {
 
   @Post('ticket-access-sessions')
   @RateLimit(10, 15 * 60)
-  createSession(@Body() dto: CreateSessionDto) {
-    return this.access.createSession(dto.token);
+  async createSession(
+    @Body() dto: CreateSessionDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const issued = await this.access.createSession(
+      dto.token,
+      req.headers['user-agent'],
+    );
+    const name = cookieName('guest', issued.ticketId);
+    return this.cookies.open(req, res, name, issued);
   }
 }

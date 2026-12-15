@@ -6,8 +6,11 @@ import {
   TestTransport,
 } from './mail/mail-transport.js';
 import {
-  loginEmail,
+  customerMessageEmail,
   newMessageEmail,
+  ticketAccessEmail,
+  ticketAssignedEmail,
+  ticketUnassignedEmail,
   ticketVerificationEmail,
 } from './mail/templates.js';
 import { hashToken, TokenService } from './services/token.service.js';
@@ -20,15 +23,15 @@ describe('Email birimleri', () => {
     const { raw } = await new TokenService().issue(manager as never, {
       companyId: 'c',
       email: 'a@b.com',
-      purpose: VerificationPurpose.STAFF_LOGIN,
+      purpose: VerificationPurpose.TICKET_CREATION,
       ticketId: null,
     });
     const saved = manager.save.mock.calls[0][1];
     expect(saved.tokenHash).toBe(hashToken(raw));
     expect(JSON.stringify(saved)).not.toContain(raw);
     const ttl = saved.expiresAt.getTime() - Date.now();
-    expect(ttl).toBeGreaterThan(14 * 60_000);
-    expect(ttl).toBeLessThanOrEqual(15 * 60_000);
+    expect(ttl).toBeGreaterThan(29 * 60_000);
+    expect(ttl).toBeLessThanOrEqual(30 * 60_000);
   });
 
   it('EMAIL_TRANSPORT=resend değilse gerçek gönderim yapılmaz', () => {
@@ -60,13 +63,6 @@ describe('Email birimleri', () => {
     await expect(transport.send(message)).rejects.toThrow('Resend: x: y');
   });
 
-  it('giriş bağlantısı tokenı URL fragment içinde taşır', () => {
-    const mail = loginEmail('a@b.com', 'https://app', 'staff', 'TOKEN');
-    expect(mail.text).toContain(
-      'https://app/auth/verify#type=staff&token=TOKEN',
-    );
-  });
-
   it('talep açma bağlantısı şirket bağlamını ve tokenı fragment içinde taşır', () => {
     const mail = ticketVerificationEmail(
       'a@b.com',
@@ -86,11 +82,32 @@ describe('Email birimleri', () => {
     expect(text({ account: 'customer', companyId: 'c', ticketId: 't' })).toBe(
       `${base}\nTalebi görüntüle: https://app/c/c/tickets/t`,
     );
-    expect(text({ account: 'guest', companyId: 'c' })).toBe(
-      `${base}\nErişim bağlantısı iste: https://app/c/c/access`,
+    expect(text({ account: 'guest', companyId: 'c', ticketId: 't' })).toBe(
+      `${base}\nTalebi görüntüle: https://app/c/c/guest/tickets/t`,
     );
     expect(text()).toBe(base);
   });
+
+  it('erişim bağlantısı token yanında ticket kimliğini taşır', () => {
+    const mail = ticketAccessEmail('a@b.com', 'https://app', 'TOKEN', 't');
+    const link = 'https://app/ticket-access#token=TOKEN&ticket=t';
+    expect(mail.text).toContain(link);
+    expect(mail.html).toContain(`href="${link}"`);
+  });
+
+  it.each([ticketAssignedEmail, ticketUnassignedEmail, customerMessageEmail])(
+    'personel bildirimi token içermeyen ticket bağlantısı taşır (%#)',
+    (template) => {
+      const mail = template('a@b.com', 'https://app', {
+        companyId: 'c',
+        ticketId: 't',
+      });
+      const link = 'https://app/c/c/staff/tickets/t';
+      expect(mail.text).toContain(`Talebi görüntüle: ${link}`);
+      expect(mail.html).toContain(`href="${link}"`);
+      expect(mail.text + mail.html).not.toContain('token');
+    },
+  );
 });
 
 describe('redactMailError', () => {

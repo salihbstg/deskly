@@ -92,6 +92,7 @@ function Detail({ customer }: { customer: Customer }) {
           kinds={[
             customer.approvedAt ? 'revoke' : 'approve',
             customer.isBlocked ? 'unblock' : 'block',
+            customer.isActive ? 'deactivate' : 'activate',
             ...(customer.pendingEmail ? (['cancelEmail'] as const) : []),
           ]}
           onResult={setNotice}

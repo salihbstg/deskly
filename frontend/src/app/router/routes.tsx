@@ -6,7 +6,11 @@ import { PublicLayout } from '@/app/layouts/public-layout'
 import { NotFoundPage } from '@/app/router/not-found-page'
 import { RouteError } from '@/app/router/route-error'
 import { LoadingState } from '@/components/shared/loading-state'
-import { TicketLinkPage } from '@/features/auth/pages/ticket-link-page'
+import {
+  GuestTicketLinkPage,
+  StaffTicketLinkPage,
+  TicketLinkPage,
+} from '@/features/auth/pages/ticket-link-page'
 import type { LinkKind } from '@/features/auth/api'
 import {
   RequireSession,
@@ -21,6 +25,30 @@ const requestLinkPage = (path: string, kind: LinkKind): RouteObject => ({
     const { RequestLinkPage } =
       await import('@/features/auth/pages/request-link-page')
     return { element: <RequestLinkPage kind={kind} /> }
+  },
+})
+
+const accountLinkPage = (
+  path: string,
+  kind: 'setup' | 'reset',
+): RouteObject => ({
+  path,
+  lazy: async () => {
+    const { AccountLinkPage } =
+      await import('@/features/account/account-link-page')
+    return { element: <AccountLinkPage key={kind} kind={kind} /> }
+  },
+})
+
+const setPasswordPage = (
+  path: string,
+  kind: 'setup' | 'reset',
+): RouteObject => ({
+  path,
+  lazy: async () => {
+    const { SetPasswordPage } =
+      await import('@/features/account/set-password-page')
+    return { element: <SetPasswordPage key={kind} kind={kind} /> }
   },
 })
 
@@ -66,17 +94,9 @@ export const routes: RouteObject[] = [
           {
             path: '/login',
             lazy: async () => {
-              const { LoginPage } =
-                await import('@/features/auth/pages/login-page')
-              return { Component: LoginPage }
-            },
-          },
-          {
-            path: '/auth/verify',
-            lazy: async () => {
-              const { VerifyLoginPage } =
-                await import('@/features/auth/pages/verify-login-page')
-              return { Component: VerifyLoginPage }
+              const { AccountLoginPage } =
+                await import('@/features/account/account-login-page')
+              return { Component: AccountLoginPage }
             },
           },
           {
@@ -103,16 +123,70 @@ export const routes: RouteObject[] = [
               return { Component: EmailChangePage }
             },
           },
+          accountLinkPage('/account/register', 'setup'),
+          accountLinkPage('/account/forgot-password', 'reset'),
+          setPasswordPage('/account/setup', 'setup'),
+          setPasswordPage('/account/reset-password', 'reset'),
+          {
+            path: '/account/email-change',
+            lazy: async () => {
+              const { AccountEmailChangePage } =
+                await import('@/features/account/email-change-page')
+              return { Component: AccountEmailChangePage }
+            },
+          },
           { path: '/c/:companyId', element: <CompanyHomePage /> },
-          requestLinkPage('/c/:companyId/login', 'customer'),
-          requestLinkPage('/c/:companyId/staff-login', 'staff'),
           requestLinkPage('/c/:companyId/new-ticket', 'verify'),
           requestLinkPage('/c/:companyId/access', 'access'),
           {
             path: '/c/:companyId/tickets/:ticketId',
             element: <TicketLinkPage />,
           },
+          {
+            path: '/c/:companyId/staff/tickets/:ticketId',
+            element: <StaffTicketLinkPage />,
+          },
+          {
+            path: '/c/:companyId/guest/tickets/:ticketId',
+            element: <GuestTicketLinkPage />,
+          },
           { path: '*', element: <NotFoundPage /> },
+        ],
+      },
+      {
+        path: '/account',
+        element: (
+          <RequireSession type="account">
+            <PublicLayout />
+          </RequireSession>
+        ),
+        children: [
+          {
+            index: true,
+            lazy: async () => {
+              const { AccountHomePage } =
+                await import('@/features/account/account-home-page')
+              return { Component: AccountHomePage }
+            },
+          },
+        ],
+      },
+      {
+        path: '/select',
+        element: (
+          <RequireSession type="account">
+            <PublicLayout />
+          </RequireSession>
+        ),
+        children: [
+          {
+            index: true,
+            lazy: async () => {
+              const { SelectCompanyPage } =
+                await import('@/features/account/select-company-page')
+              return { Component: SelectCompanyPage }
+            },
+          },
         ],
       },
       {

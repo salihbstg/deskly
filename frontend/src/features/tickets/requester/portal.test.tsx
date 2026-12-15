@@ -416,9 +416,10 @@ describe('misafir', () => {
 
   it('müşteri sayfalarına erişemez', async () => {
     mockRequester()
-    // Müşteri şirketi bilinmediğinden giriş açıklaması gösterilir.
     open('/portal/tickets/baska', 'guest')
-    expect(await screen.findByText('Oturum açmanız gerekiyor')).toBeVisible()
+    expect(
+      await screen.findByRole('heading', { name: 'Giriş yap' }),
+    ).toBeVisible()
     expect(screen.queryByText('Faturam yanlış görünüyor.')).toBeNull()
   })
 })

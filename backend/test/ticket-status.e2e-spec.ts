@@ -292,7 +292,7 @@ describe('Ticket durum yönetimi (e2e)', () => {
     );
     expect(mail.text).toMatch(
       new RegExp(
-        `^Destek talebinizin durumu güncellendi\\.\\nErişim bağlantısı iste: \\S+/c/${s.a.id}/access$`,
+        `^Destek talebinizin durumu güncellendi\\.\\nTalebi görüntüle: \\S+/c/${s.a.id}/guest/tickets/${s.t.id}$`,
       ),
     );
   });

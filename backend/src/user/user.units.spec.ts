@@ -20,6 +20,7 @@ describe('User birimleri', () => {
     countBy: vi.fn(),
     existsBy: vi.fn(),
     save: vi.fn(),
+    update: vi.fn(),
   };
   const assignments = {
     reassignFrom: vi.fn(),

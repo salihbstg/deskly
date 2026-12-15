@@ -9,6 +9,8 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { Company } from '../../company/entities/company.entity.js';
+import { Account } from '../../security/entities/account.entity.js';
+import type { LinkTarget } from '../link-target.js';
 import { Ticket } from '../../ticket/entities/ticket.entity.js';
 import { NotificationStatus } from '../enums/notification-status.enum.js';
 import { NotificationType } from '../enums/notification-type.enum.js';
@@ -19,7 +21,19 @@ import { NotificationType } from '../enums/notification-type.enum.js';
 })
 @Check(
   'chk_email_notifications_ticket',
-  `("type" IN ('TICKET_VERIFICATION', 'REGISTRATION_VERIFICATION', 'STAFF_LOGIN', 'CUSTOMER_LOGIN', 'EMAIL_CHANGE') AND "ticket_id" IS NULL) OR ("type" IN ('TICKET_ACCESS_LINK', 'TICKET_CREATED', 'TICKET_ASSIGNED', 'NEW_MESSAGE', 'STATUS_CHANGED', 'TICKET_UNASSIGNED') AND "ticket_id" IS NOT NULL)`,
+  `("type" IN ('TICKET_VERIFICATION', 'EMAIL_CHANGE', 'ACCOUNT_SETUP', 'PASSWORD_RESET', 'ACCOUNT_EMAIL_CHANGE') AND "ticket_id" IS NULL) OR ("type" IN ('TICKET_ACCESS_LINK', 'TICKET_CREATED', 'TICKET_ASSIGNED', 'NEW_MESSAGE', 'STATUS_CHANGED', 'TICKET_UNASSIGNED') AND "ticket_id" IS NOT NULL)`,
+)
+@Check(
+  'chk_email_notifications_account',
+  `("type" = 'ACCOUNT_EMAIL_CHANGE') = ("account_id" IS NOT NULL)`,
+)
+@Check(
+  'chk_email_notifications_target',
+  `"target" IS NULL OR "type" IN ('ACCOUNT_SETUP', 'PASSWORD_RESET')`,
+)
+@Check(
+  'chk_email_notifications_company',
+  `("type" IN ('ACCOUNT_SETUP', 'PASSWORD_RESET', 'ACCOUNT_EMAIL_CHANGE')) = ("company_id" IS NULL)`,
 )
 @Check(
   'chk_email_notifications_sent_at',
@@ -38,9 +52,19 @@ export class EmailNotification {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'company_id', type: 'uuid' })
+  /** Yalnızca hesap e-postalarında boştur. */
+  @Column({ name: 'company_id', type: 'uuid', nullable: true })
   @ForeignKey(() => Company, { onDelete: 'RESTRICT' })
-  companyId: string;
+  companyId: string | null;
+
+  /** Yalnızca hesap e-postası değişikliğinde doludur. */
+  @Column({ name: 'account_id', type: 'uuid', nullable: true })
+  @ForeignKey(() => Account, { onDelete: 'CASCADE' })
+  accountId: string | null;
+
+  /** Yalnızca hesap kurulumu ve parola sıfırlamada: dönülecek ticket. */
+  @Column({ type: 'jsonb', nullable: true })
+  target: LinkTarget | null;
 
   @Column({ name: 'ticket_id', type: 'uuid', nullable: true })
   ticketId: string | null;

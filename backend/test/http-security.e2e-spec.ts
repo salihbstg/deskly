@@ -5,7 +5,9 @@ type Context = Awaited<ReturnType<typeof createTestApp>>;
 
 /** Sınır: route ve IP başına 15 dakikada 10 istek. */
 const hit = (context: Context, forwarded?: string) => {
-  const req = request(context.app.getHttpServer()).post('/auth/staff/sessions');
+  const req = request(context.app.getHttpServer()).post(
+    '/auth/ticket-access-sessions',
+  );
   if (forwarded) req.set('X-Forwarded-For', forwarded);
   return req.send({}).then((r) => r.status);
 };
@@ -32,9 +34,14 @@ describe('Proxy yapılandırılmamış (e2e)', () => {
     expect(statuses[10]).toBe(429);
   });
 
+  it('yanıtlar sunucu yazılımını bildirmez', async () => {
+    const res = await request(context.app.getHttpServer()).get('/me');
+    expect(res.headers).not.toHaveProperty('x-powered-by');
+  });
+
   it('CORS varsayılan olarak kapalı', async () => {
     const res = await request(context.app.getHttpServer())
-      .options('/auth/staff/sessions')
+      .options('/auth/ticket-access-sessions')
       .set('Origin', 'https://kotu.example')
       .set('Access-Control-Request-Method', 'POST');
     expect(res.headers['access-control-allow-origin']).toBeUndefined();

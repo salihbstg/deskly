@@ -9,8 +9,6 @@ import { server } from '@/test/server'
 import { apiError, COMPANY_ID } from '@/test/session'
 
 const PAGES = [
-  ['staff-login', '/auth/staff/login-requests', 'Giriş bağlantısı gönder'],
-  ['login', '/auth/customer/login-requests', 'Giriş bağlantısı gönder'],
   ['access', '/auth/ticket-access-requests', 'Erişim bağlantısı gönder'],
   [
     'new-ticket',
@@ -72,8 +70,8 @@ describe.each(PAGES)('/c/:companyId/%s', (page, path, button) => {
   })
 })
 
-describe('giriş bağlantısı formu', () => {
-  const [page, path, button] = PAGES[1]
+describe('bağlantı isteme formu', () => {
+  const [page, path, button] = PAGES[0]
 
   it('geçersiz adresi göndermez', async () => {
     mockCompany()
@@ -140,7 +138,7 @@ describe('giriş bağlantısı formu', () => {
         apiError(404, 'RESOURCE_NOT_FOUND'),
       ),
     )
-    renderApp('/c/yok/login')
+    renderApp('/c/yok/access')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Şirket bulunamadı',

@@ -45,8 +45,8 @@ describe('oturum istemcileri', () => {
       await expect(sessionClients.staff.get('/items')).rejects.toMatchObject({
         status: 401,
       })
-      expect(sessionStore.getToken('staff')).toBeNull()
-      expect(sessionStore.getToken('customer')).toBe(customer)
+      expect(sessionStore.peek('staff')).toBeNull()
+      expect(sessionStore.peek('customer')).toBe(customer)
     },
   )
 
@@ -60,7 +60,7 @@ describe('oturum istemcileri', () => {
     heldEndpoint(status, code).release()
 
     await expect(sessionClients.staff.get('/items')).rejects.toBeDefined()
-    expect(sessionStore.getToken('staff')).toBe(token)
+    expect(sessionStore.peek('staff')).toBe(token)
   })
 
   it('eşzamanlı 401 yanıtları oturumu bir kez kapatır', async () => {
@@ -92,6 +92,6 @@ describe('oturum istemcileri', () => {
     await expect(request).rejects.toMatchObject({ status: 401 })
 
     expect(authorizations).toEqual([`Bearer ${old}`])
-    expect(sessionStore.getToken('staff')).toBe(fresh)
+    expect(sessionStore.peek('staff')).toBe(fresh)
   })
 })

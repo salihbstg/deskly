@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createQueryClient } from '@/lib/query/query-client'
 import { server } from '@/test/server'
+import { signIn } from '@/test/session'
 
 import { createCompany } from './api'
 import { publicCompanyQuery } from './queries'
@@ -32,20 +33,24 @@ describe('company API', () => {
     expect(result.current.data).toEqual(company)
   })
 
-  it('şirket kaydını POST /companies ile gönderir', async () => {
+  it('şirket kaydını hesap oturumuyla POST /companies ile gönderir', async () => {
+    const token = signIn('account')
     let body: unknown
+    let authorization: string | null = null
     server.use(
       http.post('*/api/companies', async ({ request }) => {
         body = await request.json()
+        authorization = request.headers.get('Authorization')
         return HttpResponse.json({ id: 'c2' }, { status: 201 })
       }),
     )
     const input = {
       name: 'Acme',
-      founder: { fullName: 'Ada', email: 'ada@ornek.com' },
+      founder: { fullName: 'Ada' },
     }
 
     await expect(createCompany(input)).resolves.toEqual({ id: 'c2' })
     expect(body).toEqual(input)
+    expect(authorization).toBe(`Bearer ${token}`)
   })
 })

@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 
 import type {
+  AccountPrincipal,
   CustomerPrincipal,
   GuestPrincipal,
   Principal,
@@ -31,6 +32,16 @@ export function useCustomerPrincipal(): CustomerPrincipal {
   if (principal?.type !== 'CUSTOMER') {
     throw new Error(
       "useCustomerPrincipal müşteri guard'ı altında kullanılmalıdır.",
+    )
+  }
+  return principal
+}
+
+export function useAccountPrincipal(): AccountPrincipal {
+  const principal = useContext(PrincipalContext)
+  if (principal?.type !== 'ACCOUNT') {
+    throw new Error(
+      "useAccountPrincipal hesap guard'ı altında kullanılmalıdır.",
     )
   }
   return principal

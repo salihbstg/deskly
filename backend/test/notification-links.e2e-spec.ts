@@ -84,10 +84,12 @@ describe('Talep sahibi bildirim bağlantıları (e2e)', () => {
   };
   const portal = (s: Setup) =>
     `Talebi görüntüle: ${APP}/c/${s.a.id}/tickets/${s.t.id}`;
-  const access = (s: Setup) =>
-    `Erişim bağlantısı iste: ${APP}/c/${s.a.id}/access`;
+  const guestPage = (s: Setup) =>
+    `Talebi görüntüle: ${APP}/c/${s.a.id}/guest/tickets/${s.t.id}`;
+  const staffPage = (s: Setup) =>
+    `Talebi görüntüle: ${APP}/c/${s.a.id}/staff/tickets/${s.t.id}`;
 
-  it('yeni yanıt: hesaba bağlı ticket portal, misafir erişim sayfası alır', async () => {
+  it('yeni yanıt: hesaba bağlı ticket portal, misafir kendi ticket sayfasını alır', async () => {
     const customer = await setup({ account: true });
     await reply(customer);
     const mail = await mailTo(customer.t.email);
@@ -99,7 +101,7 @@ describe('Talep sahibi bildirim bağlantıları (e2e)', () => {
     const guest = await setup();
     await reply(guest);
     expect((await mailTo(guest.t.email)).text.split('\n')[1]).toBe(
-      access(guest),
+      guestPage(guest),
     );
     // Bildirim bağlantısı token üretmez.
     expect(await seed.sql('SELECT 1 FROM email_verifications')).toEqual([]);
@@ -111,7 +113,7 @@ describe('Talep sahibi bildirim bağlantıları (e2e)', () => {
       s.customerId,
     ]);
     await reply(s);
-    expect((await mailTo(s.t.email)).text.split('\n')[1]).toBe(access(s));
+    expect((await mailTo(s.t.email)).text.split('\n')[1]).toBe(guestPage(s));
   });
 
   it('kapanış: müşteri portal bağlantısı alır, misafir bağlantı almaz', async () => {
@@ -147,7 +149,7 @@ describe('Talep sahibi bildirim bağlantıları (e2e)', () => {
     );
   });
 
-  it('çalışana giden müşteri mesajı bildirimi bağlantı taşımaz', async () => {
+  it('çalışana giden müşteri mesajı bildirimi personel bağlantısı taşır', async () => {
     const s = await setup({ account: true });
     await http()
       .post(`/my/tickets/${s.t.id}/messages`)
@@ -156,7 +158,53 @@ describe('Talep sahibi bildirim bağlantıları (e2e)', () => {
       .expect(201);
     await worker.processDue();
     expect(transport.sent.map((m) => m.text)).toEqual([
-      'Size atanmış bir destek talebine müşteriden yeni bir mesaj geldi.',
+      `Size atanmış bir destek talebine müşteriden yeni bir mesaj geldi.\n${staffPage(s)}`,
     ]);
+    expect(transport.sent[0].html).toContain(
+      `href="${APP}/c/${s.a.id}/staff/tickets/${s.t.id}"`,
+    );
+  });
+
+  it('atama ve devir bildirimleri token içermeyen personel bağlantısı taşır', async () => {
+    const s = await setup();
+    const next = 'sonraki@x.com';
+    const nextId = await seed.user(s.a.id, 'EMPLOYEE', next);
+    await http()
+      .patch(`/tickets/${s.t.id}/assignment`)
+      .set(s.staff)
+      .send({ employeeId: nextId })
+      .expect(200);
+    const assigned = await mailTo(next);
+    expect(assigned.text).toBe(
+      `Size yeni bir destek talebi atandı.\n${staffPage(s)}`,
+    );
+    const [unassigned] = transport.sent.filter((m) => m.to !== next);
+    expect(unassigned.text).toBe(
+      `Size atanmış bir destek talebi başka bir çalışana devredildi.\n${staffPage(s)}`,
+    );
+  });
+
+  it('erişim bağlantısı ticket kimliğini taşır ve token tek kullanımlıktır', async () => {
+    const s = await setup();
+    await http()
+      .post('/auth/ticket-access-requests')
+      .send({ companyId: s.a.id, email: s.t.email })
+      .expect(202);
+    // İstek yanıttan sonra kuyruğa alınır.
+    await vi.waitFor(async () =>
+      expect(await seed.sql('SELECT 1 FROM email_notifications')).toHaveLength(
+        1,
+      ),
+    );
+    await worker.processDue();
+    const link = /\/ticket-access#token=([\w-]+)&ticket=([\w-]+)/.exec(
+      transport.sent[0].text,
+    );
+    expect(link?.[2]).toBe(s.t.id);
+
+    const send = () =>
+      http().post('/auth/ticket-access-sessions').send({ token: link![1] });
+    await send().expect(201);
+    await send().expect(401);
   });
 });

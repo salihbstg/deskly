@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import nginx from '../../../deploy/nginx.example.conf?raw'
+import dockerNginx from '../../../nginx.conf?raw'
 import html from '../../../index.html?raw'
 import { buildCsp } from './csp'
 
@@ -23,6 +24,13 @@ describe('CSP', () => {
     expect(nginx).toContain(
       `Content-Security-Policy-Report-Only "${buildCsp('/api', { reportOnly: true })}" always;`,
     )
+  })
+
+  it('Docker Nginx politikası zorlayıcıdır ve kodla aynıdır', () => {
+    expect(dockerNginx).toContain(
+      `add_header Content-Security-Policy "${buildCsp('/api', { reportOnly: false })}" always;`,
+    )
+    expect(dockerNginx).not.toContain('Report-Only')
   })
 
   it('index.html inline script ve dış kaynak içermez', () => {

@@ -173,10 +173,11 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 
 - Müşterinin kayıtlı e-posta adresine e-posta gönderilir.
 - Bildirimler ilgili ticket ile ilişkilendirilir.
-- Bildirimlerde ilgili ticket'a erişim bağlantısı bulunur. Bu bağlantı token taşımaz; erişim açılan sayfadaki girişle sağlanır:
+- Bildirimlerde ilgili ticket'a erişim bağlantısı bulunur. Bu bağlantı token taşımaz; erişim açılan sayfadaki oturum veya girişle sağlanır:
   - Ticket aktif bir müşteri hesabına bağlıysa müşteri portalındaki ticket sayfasına gider.
-  - Aksi halde (misafir) şirketin erişim bağlantısı isteme sayfasına gider. `CLOSED` ticket için misafir erişimi olmadığından bildirimde bağlantı bulunmaz.
+  - Aksi halde (misafir) misafir ticket sayfasına gider: tarayıcıda bu ticket'ın misafir oturumu varsa ticket açılır, yoksa şirketin erişim bağlantısı isteme sayfasına yönlendirilir. `CLOSED` ticket için misafir erişimi olmadığından bildirimde bağlantı bulunmaz.
   - Misafirin yeni talebinde bunun yerine tek kullanımlık, 7 gün geçerli erişim bağlantısı gönderilir.
+- Müşteri ve çalışan bağlantıları merkezi hesapla çalışır: açık oturum varsa ticket doğrudan açılır; yoksa giriş, gerekiyorsa hesap oluşturma, parola yenileme ve üyelik onayı sonrasında aynı ticket'a dönülür. Hesabın o şirkette üyeliği yoksa farklı hesapla giriş önerilir. Bağlantıdaki kimlikler yetki vermez.
 
 ### 8.3 Şirket Çalışanı Bildirimleri
 
@@ -190,6 +191,7 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 - **Eski atanan çalışana** "talep devredildi" e-postası yalnızca manuel devirde (başka bir çalışanın ticket'ı üstlenmesi dahil) ve hâlâ aktif Employee ise gönderilir. Pasifleştirme veya Founder yapılma nedeniyle otomatik devirde gönderilmez.
 - Ticket aynı çalışana tekrar atanırsa bildirim üretilmez.
 - Atama e-postaları müşteri bilgisi veya ticket içeriği taşımaz.
+- Çalışan bildirimleri (atama, devir, müşteri mesajı) ilgili ticket'ın bağlantısını taşır. Bağlantı yalnızca şirket ve ticket kimliğini içerir, token taşımaz; erişim personel oturumuyla sağlanır.
 - Müşteri mesajı bildirimi gönderilmeden ticket devredilirse veya çalışan pasifleşirse, eski çalışana gönderilmez. Yeni atanan çalışana bu mesaj için ayrıca e-posta gitmez; yukarıdaki atama bildirimi kuralları geçerlidir.
 - Henüz gönderilmemiş ve geçerliliğini yitirmiş atama bildirimleri iptal edilir. Gönderimi başlamış bir e-posta geri alınamaz; teslim sırası garanti edilmez ve nadiren aynı e-posta iki kez ulaşabilir. Güncel atama için Deskly paneli esas alınır.
 - Çalışanlar Deskly panelini düzenli olarak kontrol eder.
@@ -253,6 +255,11 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 - Ticket yönetimi şirket bazında gerçekleştirilir.
 - Şirketler yalnızca kendi müşterilerinin destek taleplerini yönetebilir.
 - Müşteriler farklı şirketlerle bağımsız destek süreçleri yürütebilir.
+- Kişi, doğruladığı e-posta adresi ve parolayla sistem genelinde tek bir hesap açabilir. Hesap tek başına hiçbir şirket verisine erişim vermez; şirket kayıtları yalnızca kişinin onayıyla bağlanır.
+- Şirket yalnızca doğrulanmış bir hesapla açılır. Kurucunun e-postası hesabın adresidir ve kurucu kaydı hesaba bağlanır; bağlı personel kaydının e-postası şirket tarafından değiştirilemez.
+- Kişi, aynı adresle kayıtlı üyeliklerini tek tek onaylar veya reddeder; onay ekranı yalnızca şirket adını ve üyelik türünü gösterir. Giriş merkezidir ve personel ile müşteri için tek giriş yöntemi e-posta ve paroladır; çalışılacak şirket girişten sonra seçilir. Misafir erişimi hesaptan ayrıdır ve tek kullanımlık e-posta bağlantısıyla sürer.
+- Hesap e-postası, yeni adres doğrulanınca bağlı tüm üyeliklerle birlikte değişir; bir şirkette çakışma varsa hiçbiri değişmez. Adresin engelli olduğu şirketteki müşteri üyeliği hesaptan ayrılır, engel yeni adrese taşınmaz.
+- Şirket bir müşteri üyeliğini kapatabilir; bu yalnızca o şirketi etkiler. Şirketin bağlı müşterinin adresini değiştirmesi (müşteri doğrulayınca) hesap bağını kaldırır.
 - Ticket durum değişiklikleri kayıt altında tutulur.
 - Otomatik gerçekleştirilen işlemler sistem tarafından kayıt altına alınır.
 - Müşteri kısıtlamaları denetlenebilir olmalıdır.

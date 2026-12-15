@@ -343,6 +343,10 @@ describe('Manuel ticket ataması (e2e)', () => {
     const mail = context.app
       .get(MAIL_TRANSPORT, { strict: false })
       .sent.find((m: { to: string }) => m.to === s.second.email);
-    expect(mail.text).toBe('Size yeni bir destek talebi atandı.');
+    expect(mail.text).toMatch(
+      new RegExp(
+        `^Size yeni bir destek talebi atandı\\.\\nTalebi görüntüle: \\S+/c/${s.a.id}/staff/tickets/${s.t.id}$`,
+      ),
+    );
   });
 });

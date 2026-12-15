@@ -6,9 +6,10 @@ import {
   TestTransport,
 } from '../src/email/mail/mail-transport.js';
 import { OutboxWorker } from '../src/email/services/outbox.worker.js';
+import { seeder } from './utils/seed.js';
 import { createTestApp } from './utils/test-app.js';
 
-describe('Parolasız giriş ve Company (e2e)', () => {
+describe('Company ve outbox (e2e)', () => {
   let context: Awaited<ReturnType<typeof createTestApp>>;
   let transport: TestTransport;
   let worker: OutboxWorker;
@@ -35,12 +36,17 @@ describe('Parolasız giriş ve Company (e2e)', () => {
     context.db.query(query, params);
 
   let sequence = 0;
+  /** Doğrulanmış yeni bir hesap. */
+  const account = (email = `founder${++sequence}@x.com`) =>
+    seeder(context).account(email);
+  const register = (auth: Record<string, string>, body: object) =>
+    http().post('/companies').set(auth).send(body);
   const createCompany = async () => {
-    const email = `founder${++sequence}@x.com`;
-    const res = await http()
-      .post('/companies')
-      .send({ name: 'Acme', founder: { fullName: 'F', email } })
-      .expect(201);
+    const { email, auth } = await account();
+    const res = await register(auth, {
+      name: 'Acme',
+      founder: { fullName: 'F' },
+    }).expect(201);
     return { id: res.body.id as string, email, founder: res.body.founder };
   };
   const addUser = async (companyId: string, email: string) =>
@@ -55,56 +61,103 @@ describe('Parolasız giriş ve Company (e2e)', () => {
     );
   const notifications = () => sql('SELECT * FROM email_notifications');
 
-  /** Yanıttan sonra yazılan outbox kaydını bekler. */
-  const requestLink = async (
-    type: 'staff' | 'customer',
-    companyId: string,
-    email: string,
-  ) => {
+  /** Hesap bağlantısı ister ve yanıttan sonra yazılan outbox kaydını bekler. */
+  const requestLink = async (email: string) => {
     const before = (await notifications()).length;
     await http()
-      .post(`/auth/${type}/login-requests`)
-      .send({ companyId, email })
+      .post('/auth/account/setup-requests')
+      .send({ email })
       .expect(202);
     await vi.waitFor(async () =>
       expect(await notifications()).toHaveLength(before + 1),
     );
   };
-  const lastToken = () =>
-    transport.sent.at(-1)!.text.match(/token=([\w-]+)/)![1];
+  /** Şirketteki üyeliğin hesap oturumundan türeyen token'ı. */
   const login = async (
     type: 'staff' | 'customer',
     companyId: string,
     email: string,
   ) => {
-    await requestLink(type, companyId, email);
-    await worker.processDue();
-    const res = await http()
-      .post(`/auth/${type}/sessions`)
-      .send({ token: lastToken() })
-      .expect(201);
-    return res.body.accessToken as string;
+    const table = type === 'staff' ? 'users' : 'customers';
+    const [{ id }] = await sql(
+      `SELECT id FROM ${table} WHERE company_id=$1 AND email=$2`,
+      [companyId, email],
+    );
+    const auth = await seeder(context).bearer(id, companyId, type);
+    return auth.Authorization.slice(7);
   };
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
   describe('POST /companies', () => {
-    it('şirket ve Founder oluşturur, e-postayı normalize eder', async () => {
-      const res = await http()
-        .post('/companies')
-        .send({
-          name: 'Acme',
-          founder: { fullName: 'Ada', email: '  Ada@X.COM ' },
-        })
-        .expect(201);
-      expect(res.body.founder).toMatchObject({ email: 'ada@x.com' });
-      const [user] = await sql('SELECT role FROM users WHERE company_id=$1', [
-        res.body.id,
-      ]);
-      expect(user.role).toBe('FOUNDER');
+    it('Founder hesaba bağlı oluşur; adresi istekten alınmaz', async () => {
+      const { id, email, auth } = await account();
+      const res = await register(auth, {
+        name: 'Acme',
+        founder: { fullName: 'Ada', email: 'baskasi@x.com' },
+        accountId: '00000000-0000-4000-8000-000000000000',
+      }).expect(201);
+      expect(res.body.founder).toEqual({
+        id: expect.any(String),
+        email,
+        fullName: 'Ada',
+      });
+      expect(
+        await sql(
+          'SELECT role, email, account_id FROM users WHERE company_id=$1',
+          [res.body.id],
+        ),
+      ).toEqual([{ role: 'FOUNDER', email, account_id: id }]);
+    });
+
+    it('doğrulanmış hesap oturumu olmadan şirket açılamaz', async () => {
+      const body = { name: 'Oturumsuz', founder: { fullName: 'F' } };
+      await register({}, body).expect(401);
+
+      const owner = await createCompany();
+      const staff = await login('staff', owner.id, owner.email);
+      await register(bearer(staff), body).expect(403);
+
+      const { id, auth } = await account();
+      await sql('UPDATE accounts SET is_active=false WHERE id=$1', [id]);
+      await register(auth, body).expect(401);
+
+      expect(
+        await sql(`SELECT 1 FROM companies WHERE name='Oturumsuz'`),
+      ).toHaveLength(0);
+    });
+
+    it('aynı hesap ikinci bir şirket açabilir', async () => {
+      const { id, auth } = await account();
+      const body = { name: 'Acme', founder: { fullName: 'F' } };
+      const first = await register(auth, body).expect(201);
+      const second = await register(auth, body).expect(201);
+      expect(second.body.id).not.toBe(first.body.id);
+      expect(
+        await sql('SELECT company_id FROM users WHERE account_id=$1', [id]),
+      ).toHaveLength(2);
+    });
+
+    it('aynı adresteki başka üyelikler bağlanmaz', async () => {
+      const email = 'eski@x.com';
+      const other = await createCompany();
+      await addUser(other.id, email);
+      await addCustomer(other.id, email);
+      const { auth } = await account(email);
+      await register(auth, {
+        name: 'Yeni',
+        founder: { fullName: 'F' },
+      }).expect(201);
+      expect(
+        await sql(
+          'SELECT account_id FROM users WHERE company_id=$1 AND email=$2',
+          [other.id, email],
+        ),
+      ).toEqual([{ account_id: null }]);
     });
 
     it('kurucu bilgisi olmadan 400', async () => {
-      await http().post('/companies').send({ name: 'Acme' }).expect(400);
+      const { auth } = await account();
+      await register(auth, { name: 'Acme' }).expect(400);
     });
 
     it('Founder yazılamazsa şirket de geri alınır', async () => {
@@ -113,13 +166,11 @@ describe('Parolasız giriş ve Company (e2e)', () => {
       await sql(`CREATE TRIGGER test_fail BEFORE INSERT ON users
         FOR EACH ROW EXECUTE FUNCTION test_fail()`);
       try {
-        await http()
-          .post('/companies')
-          .send({
-            name: 'Rollback',
-            founder: { fullName: 'F', email: 'r@x.com' },
-          })
-          .expect(500);
+        const { auth } = await account();
+        await register(auth, {
+          name: 'Rollback',
+          founder: { fullName: 'F' },
+        }).expect(500);
       } finally {
         await sql('DROP TRIGGER test_fail ON users');
         await sql('DROP FUNCTION test_fail()');
@@ -131,116 +182,17 @@ describe('Parolasız giriş ve Company (e2e)', () => {
 
     it('IP başına sınır uygular', async () => {
       for (let i = 0; i < 5; i++) await createCompany();
-      await http()
-        .post('/companies')
-        .send({ name: 'a', founder: { fullName: 'F', email: 'l@x.com' } })
-        .expect(429);
-    });
-  });
-
-  describe('giriş', () => {
-    it('bağlantı tek kullanımlıktır ve yalnızca hash saklanır', async () => {
-      const company = await createCompany();
-      await requestLink('staff', company.id, company.email.toUpperCase());
-      await worker.processDue();
-      const token = lastToken();
-
-      const rows = await sql(
-        'SELECT token_hash FROM email_verifications WHERE company_id=$1',
-        [company.id],
-      );
-      expect(rows[0].token_hash).not.toContain(token);
-      const [sent] = await notifications();
-      expect(sent).toMatchObject({ status: 'SENT', attempts: 1 });
-
-      await http().post('/auth/staff/sessions').send({ token }).expect(201);
-      await http().post('/auth/staff/sessions').send({ token }).expect(401);
-    });
-
-    it('eşzamanlı iki tüketimden yalnızca biri başarılıdır', async () => {
-      const company = await createCompany();
-      await requestLink('staff', company.id, company.email);
-      await worker.processDue();
-      const token = lastToken();
-      const results = await Promise.all(
-        [1, 2, 3, 4].map(() =>
-          http().post('/auth/staff/sessions').send({ token }),
-        ),
-      );
-      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 401, 401, 401]);
-    });
-
-    it('bilinmeyen hesap aynı yanıtı alır ve kayıt oluşmaz', async () => {
-      const company = await createCompany();
-      const send = (email: string) =>
-        http()
-          .post('/auth/staff/login-requests')
-          .send({ companyId: company.id, email });
-      const unknown = await send('yok@x.com');
-      expect(unknown.status).toBe(202);
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      expect(await notifications()).toHaveLength(0);
-      const known = await send(company.email);
-      expect(known.status).toBe(202);
-      expect(known.body).toEqual(unknown.body);
-    });
-
-    it('var olmayan hesap için de e-posta başına sınır uygular', async () => {
-      const company = await createCompany();
-      const send = () =>
-        http()
-          .post('/auth/staff/login-requests')
-          .send({ companyId: company.id, email: 'yok@x.com' });
-      for (let i = 0; i < 3; i++) expect((await send()).status).toBe(202);
-      expect((await send()).status).toBe(429);
-    });
-
-    it('süresi dolmuş token reddedilir', async () => {
-      const company = await createCompany();
-      await requestLink('staff', company.id, company.email);
-      await worker.processDue();
-      await sql(
-        `UPDATE email_verifications SET created_at = now() - interval '1 hour',
-           expires_at = now() - interval '1 second' WHERE company_id=$1`,
-        [company.id],
-      );
-      await http()
-        .post('/auth/staff/sessions')
-        .send({ token: lastToken() })
-        .expect(401);
-    });
-
-    it('token başka amaçla kullanılamaz ve harcanmaz', async () => {
-      const company = await createCompany();
-      await requestLink('staff', company.id, company.email);
-      await worker.processDue();
-      const token = lastToken();
-      await http().post('/auth/customer/sessions').send({ token }).expect(401);
-      await http().post('/auth/staff/sessions').send({ token }).expect(201);
-    });
-
-    it('yeni bağlantı gönderilince eskisi geçersizleşir', async () => {
-      const company = await createCompany();
-      await requestLink('staff', company.id, company.email);
-      await worker.processDue();
-      const first = lastToken();
-      await requestLink('staff', company.id, company.email);
-      await worker.processDue();
-      await http()
-        .post('/auth/staff/sessions')
-        .send({ token: first })
-        .expect(401);
-      await http()
-        .post('/auth/staff/sessions')
-        .send({ token: lastToken() })
-        .expect(201);
+      const { auth } = await account();
+      await register(auth, {
+        name: 'a',
+        founder: { fullName: 'F' },
+      }).expect(429);
     });
   });
 
   describe('outbox', () => {
     it('hatada tekrar dener, 5. denemede FAILED yapar, token loglamaz', async () => {
-      const company = await createCompany();
-      await requestLink('staff', company.id, company.email);
+      await requestLink('yeni@x.com');
       const spy = vi
         .spyOn(transport, 'send')
         .mockImplementation((message) =>
@@ -263,8 +215,7 @@ describe('Parolasız giriş ve Company (e2e)', () => {
     });
 
     it('bekleme süresi dolmadan tekrar denemez', async () => {
-      const company = await createCompany();
-      await requestLink('staff', company.id, company.email);
+      await requestLink('yeni@x.com');
       const spy = vi
         .spyOn(transport, 'send')
         .mockRejectedValue(new Error('boom'));
@@ -275,8 +226,7 @@ describe('Parolasız giriş ve Company (e2e)', () => {
     });
 
     it('eşzamanlı işçiler aynı e-postayı iki kez göndermez', async () => {
-      const company = await createCompany();
-      await requestLink('staff', company.id, company.email);
+      await requestLink('yeni@x.com');
       await Promise.all([
         worker.processDue(),
         worker.processDue(),
@@ -286,8 +236,7 @@ describe('Parolasız giriş ve Company (e2e)', () => {
     });
 
     it('token süresinden eski giriş isteği gönderilmez', async () => {
-      const company = await createCompany();
-      await requestLink('staff', company.id, company.email);
+      await requestLink('yeni@x.com');
       await sql(
         `UPDATE email_notifications SET created_at = now() - interval '1 hour'`,
       );

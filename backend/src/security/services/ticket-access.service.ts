@@ -14,6 +14,7 @@ import { TicketStatus } from '../../ticket/enums/ticket-status.enum.js';
 import { GuestJwtPayload } from '../auth.types.js';
 import { ErrorCode } from '../../common/errors/error-code.js';
 import { requestTag } from '../../common/request-context.js';
+import { SessionService } from './session.service.js';
 
 /** Misafirin tek bir ticket'a parolasız erişimi. */
 @Injectable()
@@ -26,6 +27,7 @@ export class TicketAccessService {
     private readonly tokens: TokenService,
     private readonly notifications: NotificationService,
     private readonly rateLimit: RateLimitService,
+    private readonly sessions: SessionService,
   ) {}
 
   /** Yanıt, ticket'ın varlığından bağımsızdır (bkz. AuthService.requestLogin). */
@@ -93,8 +95,8 @@ export class TicketAccessService {
   }
 
   /** Token tek koşullu UPDATE ile tüketilir; yalnızca açık POST ile çağrılır. */
-  async createSession(rawToken: string) {
-    const ticket = await this.dataSource.transaction(async (manager) => {
+  async createSession(rawToken: string, userAgent?: string) {
+    const opened = await this.dataSource.transaction(async (manager) => {
       const token = await this.tokens.consume(
         manager,
         rawToken,
@@ -106,29 +108,43 @@ export class TicketAccessService {
         isActive: true,
       });
       if (!companyActive) return null;
-      return manager.findOneBy(Ticket, {
+      const ticket = await manager.findOneBy(Ticket, {
         id: token.ticketId,
         companyId: token.companyId,
         requesterEmail: token.email,
         status: Not(TicketStatus.CLOSED),
       });
+      if (!ticket) return null;
+      const session = await this.sessions.create(manager, {
+        type: 'guest',
+        companyId: ticket.companyId,
+        subjectId: ticket.id,
+        version: ticket.accessVersion,
+        userAgent,
+      });
+      return { ticket, session };
     });
-    if (!ticket) {
+    if (!opened) {
       throw new UnauthorizedException('Bağlantı geçersiz veya süresi dolmuş.', {
         errorCode: ErrorCode.VERIFICATION_LINK_INVALID,
       });
     }
 
+    const { ticket, session } = opened;
+    const { sid, refreshToken, maxAgeMs } = session;
     const payload: GuestJwtPayload = {
       sub: ticket.id,
       companyId: ticket.companyId,
       type: 'guest',
       ticketId: ticket.id,
       ver: ticket.accessVersion,
+      sid,
     };
     return {
       accessToken: await this.jwtService.signAsync(payload),
-      tokenType: 'Bearer',
+      refreshToken,
+      maxAgeMs,
+      ticketId: ticket.id,
     };
   }
 }

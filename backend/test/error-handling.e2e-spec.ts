@@ -170,7 +170,7 @@ describe('Merkezi hata yönetimi (e2e)', () => {
 
   it('bilinmeyen route ve rate limit', async () => {
     expectError(await http().get('/yok'), 404, 'RESOURCE_NOT_FOUND');
-    const login = () => http().post('/auth/staff/sessions').send({});
+    const login = () => http().post('/auth/ticket-access-sessions').send({});
     for (let i = 0; i < 10; i++) await login();
     expectError(await login(), 429, 'RATE_LIMIT_EXCEEDED');
   });
@@ -178,7 +178,7 @@ describe('Merkezi hata yönetimi (e2e)', () => {
   it('bozuk ve çok büyük JSON gövdesi içeriği yansıtmaz', async () => {
     const send = (body: string) =>
       http()
-        .post('/auth/staff/sessions')
+        .post('/auth/account/sessions')
         .set('Content-Type', 'application/json')
         .send(body);
     const broken = await send('{"password": gizli-parola');
@@ -189,19 +189,24 @@ describe('Merkezi hata yönetimi (e2e)', () => {
   });
 
   it('doğrulama: çoklu ve iç içe hatalar, değerler yansımaz', async () => {
+    // Hesap uçları kimliksizdir: biçimsiz adres doğrulamaya takılır.
+    const account = await http()
+      .post('/auth/account/setup-requests')
+      .send({ email: 'gizli-adres' });
+    expectError(account, 400, 'VALIDATION_ERROR');
+    expect(account.text).not.toContain('gizli');
+
+    const { auth } = await seeder(context).account();
     const res = await http()
       .post('/companies')
-      .send({ name: '', founder: { fullName: '', email: 'gizli-adres' } });
+      .set(auth)
+      .send({ name: '', founder: { fullName: '' } });
     const body = expectError(res, 400, 'VALIDATION_ERROR');
     expect(body.message).toBe('Gönderilen bilgiler geçersiz.');
     expect(body.details).toEqual(
       expect.arrayContaining([
         { field: 'name', message: 'Şirket adı boş bırakılamaz.' },
         { field: 'founder.fullName', message: 'Kurucu adı boş bırakılamaz.' },
-        {
-          field: 'founder.email',
-          message: 'Geçerli bir kurucu e-postası giriniz.',
-        },
       ]),
     );
     expect(res.text).not.toContain('gizli');
@@ -217,10 +222,9 @@ describe('Merkezi hata yönetimi (e2e)', () => {
     const employee = await seed.user(a.id);
     const t = await seed.ticket(a.id, employee);
     const jwt = context.app.get(JwtService, { strict: false });
-    const expired = await jwt.signAsync(
-      { sub: employee, companyId: a.id, type: 'staff' },
-      { expiresIn: -10 },
-    );
+    const expired = await jwt.signAsync(await seed.payload(employee, a.id), {
+      expiresIn: -10,
+    });
     const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
     expectError(await http().get('/tickets'), 401, 'UNAUTHORIZED');
@@ -250,7 +254,7 @@ describe('Merkezi hata yönetimi (e2e)', () => {
     expectError(await http().get('/companies').set(staff), 403, 'FORBIDDEN');
     expectError(
       await http()
-        .post('/auth/staff/sessions')
+        .post('/auth/ticket-access-sessions')
         .send({ token: 'gizli'.repeat(8) }),
       401,
       'VERIFICATION_LINK_INVALID',

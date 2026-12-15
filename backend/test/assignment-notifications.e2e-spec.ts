@@ -118,7 +118,14 @@ describe('Atama bildirimleri ve outbox (e2e)', () => {
     ]);
     const text = transport.sent.map((m) => m.text + m.html).join('');
     expect(text).not.toContain(s.t.email);
-    expect(text).not.toContain(s.t.id);
+    // Metin yalnızca tek cümle ve ticket bağlantısından oluşur.
+    for (const mail of transport.sent) {
+      expect(mail.text).toMatch(
+        new RegExp(
+          `^[^\\n]+\\nTalebi görüntüle: \\S+/c/${s.a.id}/staff/tickets/${s.t.id}$`,
+        ),
+      );
+    }
   });
 
   it('kendine atayana e-posta gitmez; eski atanan bilgilenir', async () => {
@@ -382,12 +389,14 @@ describe('Atama bildirimleri ve outbox (e2e)', () => {
       expect(sentTo(s.t.email)).toEqual([[REPLY, s.t.email]]);
       const text = (to: string) =>
         transport.sent.find((m) => m.to === to)!.text;
-      expect(text(s.first.email)).toBe(
-        'Size atanmış bir destek talebine müşteriden yeni bir mesaj geldi.',
+      expect(text(s.first.email)).toMatch(
+        new RegExp(
+          `^Size atanmış bir destek talebine müşteriden yeni bir mesaj geldi\\.\\nTalebi görüntüle: \\S+/c/${s.a.id}/staff/tickets/${s.t.id}$`,
+        ),
       );
       expect(text(s.t.email)).toMatch(
         new RegExp(
-          `^Destek talebinize yeni bir mesaj eklendi\\.\\nErişim bağlantısı iste: \\S+/c/${s.a.id}/access$`,
+          `^Destek talebinize yeni bir mesaj eklendi\\.\\nTalebi görüntüle: \\S+/c/${s.a.id}/guest/tickets/${s.t.id}$`,
         ),
       );
     });

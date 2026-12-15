@@ -1,7 +1,7 @@
 import { compileModule } from '../../test/utils/compile-module.js';
 import { Category } from '../category/entities/category.entity.js';
 import { Ticket } from '../ticket/entities/ticket.entity.js';
-import { AuthService } from './services/auth.service.js';
+import { MembershipService } from './services/membership.service.js';
 import { SecurityModule } from './security.module.js';
 
 describe('SecurityModule', () => {
@@ -10,7 +10,7 @@ describe('SecurityModule', () => {
   it('bağımsız başlar', async () => {
     vi.stubEnv('JWT_SECRET', 's'.repeat(32));
     const moduleRef = await compileModule(SecurityModule, [Ticket, Category]);
-    expect(moduleRef.get(AuthService, { strict: false })).toBeDefined();
+    expect(moduleRef.get(MembershipService, { strict: false })).toBeDefined();
     await moduleRef.close();
   });
 

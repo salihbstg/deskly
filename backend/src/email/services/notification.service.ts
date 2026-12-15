@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
+import type { LinkTarget } from '../link-target.js';
 import { EmailNotification } from '../entities/email-notification.entity.js';
 import { NotificationStatus } from '../enums/notification-status.enum.js';
 import { NotificationType } from '../enums/notification-type.enum.js';
@@ -10,10 +11,15 @@ export class NotificationService {
   async enqueue(
     manager: EntityManager,
     notification: {
-      companyId: string;
+      /** Yalnızca hesap e-postalarında null. */
+      companyId: string | null;
       type: NotificationType;
       recipientEmail: string;
       ticketId: string | null;
+      /** Yalnızca hesap e-postası değişikliğinde. */
+      accountId?: string;
+      /** Yalnızca hesap kurulumu ve parola sıfırlamada. */
+      target?: LinkTarget | null;
     },
   ): Promise<void> {
     await manager.insert(EmailNotification, notification);

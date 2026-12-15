@@ -1,29 +1,14 @@
 import { MailMessage } from './mail-transport.js';
 
 /** Token URL fragment'ında taşınır; sunucu erişim loglarına düşmez. */
-export function loginEmail(
-  to: string,
-  appUrl: string,
-  account: 'staff' | 'customer',
-  token: string,
-): MailMessage {
-  const link = `${appUrl}/auth/verify#type=${account}&token=${token}`;
-  const intro = 'Deskly hesabınıza giriş yapmak için bağlantıyı kullanın.';
-  const note = 'Bağlantı 15 dakika geçerlidir ve bir kez kullanılabilir.';
-  return {
-    to,
-    subject: 'Deskly giriş bağlantınız',
-    text: `${intro}\n${link}\n${note}`,
-    html: `<p>${intro}</p><p><a href="${link}">Giriş yap</a></p><p>${note}</p>`,
-  };
-}
-
 export function ticketAccessEmail(
   to: string,
   appUrl: string,
   token: string,
+  ticketId: string,
 ): MailMessage {
-  const link = `${appUrl}/ticket-access#token=${token}`;
+  // ticket gizli değildir: sayfa mevcut misafir oturumunu bununla eşleştirir.
+  const link = `${appUrl}/ticket-access#token=${token}&ticket=${ticketId}`;
   const intro = 'Destek talebinizi görüntülemek için bağlantıyı açın.';
   const note = 'Bağlantı 7 gün geçerlidir ve bir kez kullanılabilir.';
   return {
@@ -49,6 +34,54 @@ export function emailChangeEmail(
     html: `<p>${intro}</p><p><a href="${link}">Adresi doğrula</a></p><p>${note}</p>`,
   };
 }
+
+/** Sistem genelindeki hesap bağlantıları; şirket bilgisi taşımaz. */
+function accountLink(
+  to: string,
+  subject: string,
+  intro: string,
+  link: string,
+  label: string,
+): MailMessage {
+  const note = 'Bağlantı 30 dakika geçerlidir ve bir kez kullanılabilir.';
+  return {
+    to,
+    subject,
+    text: `${intro}\n${link}\n${note}`,
+    html: `<p>${intro}</p><p><a href="${link}">${label}</a></p><p>${note}</p>`,
+  };
+}
+
+export const accountSetupEmail = (to: string, appUrl: string, token: string) =>
+  accountLink(
+    to,
+    'Deskly hesabınızı oluşturun',
+    'Adresinizi doğrulamak ve parolanızı belirlemek için bağlantıyı açın.',
+    `${appUrl}/account/setup#token=${token}`,
+    'Parola belirle',
+  );
+
+export const passwordResetEmail = (to: string, appUrl: string, token: string) =>
+  accountLink(
+    to,
+    'Deskly parola sıfırlama',
+    'Parolanızı yenilemek için bağlantıyı açın. İsteği siz yapmadıysanız yok sayın.',
+    `${appUrl}/account/reset-password#token=${token}`,
+    'Parolayı yenile',
+  );
+
+export const accountEmailChangeEmail = (
+  to: string,
+  appUrl: string,
+  token: string,
+) =>
+  accountLink(
+    to,
+    'Deskly yeni e-posta adresinizi doğrulayın',
+    'Hesabınızın yeni adresi olarak doğrulamak için bağlantıyı açın. İsteği siz yapmadıysanız yok sayın.',
+    `${appUrl}/account/email-change#token=${token}`,
+    'Adresi doğrula',
+  );
 
 const plain = (to: string, subject: string, text: string): MailMessage => ({
   to,
@@ -76,11 +109,29 @@ export function ticketVerificationEmail(
 }
 
 /** Talep sahibine giden bildirimin bağlantı hedefi. */
-export type RequesterTarget =
-  | { account: 'customer'; companyId: string; ticketId: string }
-  | { account: 'guest'; companyId: string };
+export type RequesterTarget = TicketRef & { account: 'customer' | 'guest' };
+
+export interface TicketRef {
+  companyId: string;
+  ticketId: string;
+}
 
 /** Bağlantıda token yoktur; erişim kuralı açılan sayfada uygulanır. */
+function ticketNotice(
+  to: string,
+  subject: string,
+  text: string,
+  link: string,
+): MailMessage {
+  const label = 'Talebi görüntüle';
+  return {
+    to,
+    subject,
+    text: `${text}\n${label}: ${link}`,
+    html: `<p>${text}</p><p><a href="${link}">${label}</a></p>`,
+  };
+}
+
 function requesterNotice(
   to: string,
   subject: string,
@@ -89,21 +140,25 @@ function requesterNotice(
   target?: RequesterTarget,
 ): MailMessage {
   if (!target) return plain(to, subject, text);
-  const [path, label] =
-    target.account === 'customer'
-      ? [
-          `/c/${target.companyId}/tickets/${target.ticketId}`,
-          'Talebi görüntüle',
-        ]
-      : [`/c/${target.companyId}/access`, 'Erişim bağlantısı iste'];
-  const link = `${appUrl}${path}`;
-  return {
+  const { account, companyId, ticketId } = target;
+  const area = account === 'guest' ? '/guest' : '';
+  const link = `${appUrl}/c/${companyId}${area}/tickets/${ticketId}`;
+  return ticketNotice(to, subject, text, link);
+}
+
+const staffNotice = (
+  to: string,
+  subject: string,
+  text: string,
+  appUrl: string,
+  { companyId, ticketId }: TicketRef,
+) =>
+  ticketNotice(
     to,
     subject,
-    text: `${text}\n${label}: ${link}`,
-    html: `<p>${text}</p><p><a href="${link}">${label}</a></p>`,
-  };
-}
+    text,
+    `${appUrl}/c/${companyId}/staff/tickets/${ticketId}`,
+  );
 
 // Konu veya mesaj içeriği e-postaya yazılmaz.
 export const ticketCreatedEmail = (
@@ -119,18 +174,30 @@ export const ticketCreatedEmail = (
     target,
   );
 
-export const ticketAssignedEmail = (to: string) =>
-  plain(
+export const ticketAssignedEmail = (
+  to: string,
+  appUrl: string,
+  ticket: TicketRef,
+) =>
+  staffNotice(
     to,
     'Deskly: size bir talep atandı',
     'Size yeni bir destek talebi atandı.',
+    appUrl,
+    ticket,
   );
 
-export const ticketUnassignedEmail = (to: string) =>
-  plain(
+export const ticketUnassignedEmail = (
+  to: string,
+  appUrl: string,
+  ticket: TicketRef,
+) =>
+  staffNotice(
     to,
     'Deskly: talep devredildi',
     'Size atanmış bir destek talebi başka bir çalışana devredildi.',
+    appUrl,
+    ticket,
   );
 
 /** Müşteriye: çalışan yanıt yazdığında. */
@@ -148,11 +215,17 @@ export const newMessageEmail = (
   );
 
 /** Atanan çalışana: müşteri mesaj yazdığında. */
-export const customerMessageEmail = (to: string) =>
-  plain(
+export const customerMessageEmail = (
+  to: string,
+  appUrl: string,
+  ticket: TicketRef,
+) =>
+  staffNotice(
     to,
     'Deskly: yeni müşteri mesajı',
     'Size atanmış bir destek talebine müşteriden yeni bir mesaj geldi.',
+    appUrl,
+    ticket,
   );
 
 export const statusChangedEmail = (

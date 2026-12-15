@@ -1,14 +1,13 @@
 import { screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
-import type { SessionType, StaffRole } from '@/features/auth/types'
+import type { CompanySessionType, StaffRole } from '@/features/auth/types'
 import { mockCompany } from '@/test/company'
 import { renderApp } from '@/test/render-app'
 import { mockRequester } from '@/test/requester'
 import { server } from '@/test/server'
-import { COMPANY_ID, mockMe, principals, signIn } from '@/test/session'
+import { mockMe, principals, signIn } from '@/test/session'
 import { mockStaffLists, paginated } from '@/test/tickets'
 
 const heading = (name: string) =>
@@ -19,7 +18,7 @@ const links = async (label: string) =>
     .getAllByRole('link')
     .map((link) => [link.textContent, link.getAttribute('href')])
 
-function open(type: SessionType, path: string, role?: StaffRole) {
+function open(type: CompanySessionType, path: string, role?: StaffRole) {
   mockStaffLists()
   signIn(type)
   mockMe(() =>
@@ -117,31 +116,24 @@ describe('erişim durumları', () => {
 })
 
 describe('giriş sayfası', () => {
-  it('portal adresinden şirkete gider, geçersiz değeri reddeder', async () => {
-    mockCompany()
-    const router = renderApp('/login')
-    const input = await screen.findByLabelText('Şirket portal adresi')
-    await userEvent.type(input, 'acme')
-    await userEvent.click(screen.getByRole('button', { name: 'Portala git' }))
-    expect(input).toHaveAttribute('aria-invalid', 'true')
-
-    await userEvent.clear(input)
-    await userEvent.type(input, `https://deskly.test/c/${COMPANY_ID}/login`)
-    await userEvent.click(screen.getByRole('button', { name: 'Portala git' }))
-    expect(await heading('Destek portalı')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe(`/c/${COMPANY_ID}`)
+  it('şirket adresi istemez, e-posta ve parola ister', async () => {
+    renderApp('/login')
+    expect(await screen.findByLabelText('E-posta')).toBeInTheDocument()
+    expect(screen.getByLabelText('Parola')).toBeInTheDocument()
+    expect(
+      screen.queryByLabelText('Şirket portal adresi'),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: /e-posta bağlantısıyla/ }),
+    ).not.toBeInTheDocument()
   })
 
-  it('açık oturumu ve bilinen şirketi listeler', async () => {
-    mockCompany()
+  it('giriş sayfası açık oturumu gösterir', async () => {
     signIn('staff')
     renderApp('/login')
     expect(
       await screen.findByRole('link', { name: 'Personel paneline git' }),
     ).toHaveAttribute('href', '/app')
-    expect(
-      await screen.findByRole('link', { name: 'Personel girişi' }),
-    ).toHaveAttribute('href', `/c/${COMPANY_ID}/staff-login`)
   })
 })
 

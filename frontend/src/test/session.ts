@@ -22,7 +22,10 @@ export function makeToken(
   type: SessionType,
   { sub = 'u1', exp = Math.floor(Date.now() / 1000) + 3600 } = {},
 ) {
-  return `${encode({ alg: 'HS256' })}.${encode({ sub, companyId: COMPANY_ID, type, exp })}.imza`
+  // Hesap token'ı şirket taşımaz.
+  const companyId = type === 'account' ? undefined : COMPANY_ID
+  const claims = { sub, sid: sub, companyId, type, exp }
+  return `${encode({ alg: 'HS256' })}.${encode(claims)}.imza`
 }
 
 export const signIn = (type: SessionType, token = makeToken(type)) => {
@@ -52,6 +55,11 @@ export const principals = {
     ticketId: 't1',
     ...company,
   }),
+  account: (): PrincipalMap['account'] => ({
+    type: 'ACCOUNT',
+    accountId: 'u1',
+    email: person.email,
+  }),
 }
 
 export const apiError = (
@@ -72,6 +80,29 @@ export const apiError = (
     },
     { status },
   )
+
+/**
+ * Sayfa yenilenmiş gibi: bellekte token yok, izlerden hesap oturumu ve ondan
+ * seçilen üyelik geri alınır.
+ */
+export function reloadedMember(
+  type: 'staff' | 'customer',
+  context: () => Response = () =>
+    HttpResponse.json({ accessToken: makeToken(type), tokenType: 'Bearer' }),
+) {
+  localStorage.setItem('deskly.session.account', 'u1:u1')
+  localStorage.setItem(`deskly.session.${type}`, 'u1:u1')
+  localStorage.setItem(`deskly.context.${type}`, COMPANY_ID)
+  server.use(
+    http.post('*/api/auth/refresh', () =>
+      HttpResponse.json({
+        accessToken: makeToken('account'),
+        tokenType: 'Bearer',
+      }),
+    ),
+    http.post('*/api/auth/context', context),
+  )
+}
 
 /** GET /me yanıtını ayarlar; gelen Authorization başlıklarını toplar. */
 export function mockMe(respond: () => Response) {

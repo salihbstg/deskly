@@ -5,7 +5,7 @@ Deskly, çok kiracılı (multi-tenant) bir müşteri destek (ticket) SaaS'ının
 ## 1. Özellikler
 
 - Şirket bazlı tenant izolasyonu; her sorgu oturumdaki `companyId` ile sınırlanır.
-- Parolasız giriş: personel ve müşteri için tek kullanımlık, süreli e-posta bağlantıları.
+- Merkezi giriş: e-posta ve parolayla tek hesap; şirket üyeliği kişinin onayıyla bağlanır.
 - Misafir (guest) ticket erişimi: e-posta doğrulamalı ticket açma ve tek ticket'a özel erişim oturumu.
 - Ticket yaşam döngüsü: `OPEN`, `IN_PROGRESS`, `RESOLVED`, `CLOSED`; otomatik kapanma.
 - Ticket atama, devir ve atama geçmişi.
@@ -20,7 +20,7 @@ Deskly, çok kiracılı (multi-tenant) bir müşteri destek (ticket) SaaS'ının
 | --- | --- |
 | Çatı | NestJS 12 (ESM, `"type": "module"`), Express platformu |
 | Veritabanı | PostgreSQL, TypeORM 1.x, `pg` |
-| Kimlik | `@nestjs/jwt` (HS256, 1 saat) |
+| Kimlik | `@nestjs/jwt` (HS256, 15 dakika) + sunucu taraflı oturum |
 | Dosya depolama | Cloudinary (`cloudinary` 2.x) |
 | E-posta | Resend (`resend`); geliştirmede test taşıyıcısı |
 | Zamanlayıcı | `@nestjs/schedule` |
@@ -115,6 +115,7 @@ Tam liste `.env.example` dosyasındadır. Aşağıdaki tablo kaynak koddaki kull
 | `STORAGE_CLEANUP_MAX_DELETE_RATIO` | Toplam kayıt içindeki en fazla aday oranı (0 < oran ≤ 1). Oran yalnızca aday sayısı 10'u aştığında uygulanır; boş bırakılırsa 0.2; geçersiz değer silmeyi durdurur | Hayır (varsayılan 0.2) | `0.2` |
 | `TRUST_PROXY` | Güvenilen proxy: hop sayısı veya IP/CIDR listesi; boşsa hiçbir proxy'ye güvenilmez, `true` kabul edilmez | Hayır | `1` |
 | `CORS_ORIGINS` | Virgülle ayrılmış tam origin listesi; boşsa CORS kapalı, `*` kabul edilmez | Hayır | `https://panel.ornek.com` |
+| `AUTH_COOKIE_PATH` | Refresh çerezinin tarayıcıdaki yolu; boşsa `/api/auth` | Hayır | `/auth` |
 | `OBSERVE_ENABLED` | `true` ise telemetri yüklenir | Hayır (varsayılan kapalı) | `false` |
 | `OBSERVE_APP_KEY` | Telemetri uygulama anahtarı; `OBSERVE_ENABLED=true` iken zorunlu | Koşullu | `<Observe anahtarı>` |
 | `OBSERVE_APP_SECRET` | Telemetri uygulama sırrı; `OBSERVE_ENABLED=true` iken zorunlu | Koşullu | `<Observe sırrı>` |
@@ -196,12 +197,15 @@ Başlıca endpoint grupları (controller'lardan): `/auth/*` (giriş ve erişim b
 
 ## 12. Authentication ve tenant izolasyonu
 
-- **Token:** HS256, `JWT_SECRET` ile imzalanır, 1 saat geçerlidir. Token içeriği: `sub`, `companyId`, `type` (`staff`, `customer` veya `guest`); misafir token'ında ayrıca `ticketId`.
+- **Access token:** HS256, `JWT_SECRET` ile imzalanır, 15 dakika geçerlidir. İçeriği: `sub`, `companyId`, `type` (`staff`, `customer` veya `guest`), `sid` (oturum, zorunlu); misafir token'ında ayrıca `ticketId`.
+- **Oturum:** `auth_sessions` kaydı; iptal edilince veya süresi dolunca access token da geçmez. Refresh oturumu yalnızca hesap (30/90 gün) ve misafir (7/30) içindir; personel (7/30) ve müşteri (30/90) süreleri hesap oturumundan üyelik token'ı alınırken uygulanır.
+- **Refresh token:** `HttpOnly; Secure; SameSite=Strict` çerez (`deskly_rt_account`, `deskly_rt_guest_{ticketId}`), veritabanında yalnızca SHA-256 özeti. Her yenilemede değişir; 10 saniyelik toleranstan sonra eskisi yeniden gelirse oturum iptal edilir.
+- **CSRF:** `/auth/refresh` ve `/auth/logout` `X-Deskly-CSRF: 1` başlığı ister; `Origin` varsa aynı origin, `APP_URL` veya `CORS_ORIGINS` olmalıdır. Giriş uçları bu denetimi geçmeyen isteğe çerez yazmaz.
 - **Doğrulama:** `AuthGuard` her istekte imzayı ve süreyi doğrular; ardından şirketin aktifliğini ve hesabın (personel, müşteri) veya ticket'ın hâlâ geçerli olduğunu veritabanından kontrol eder. Personel rolü token'dan değil veritabanından okunur.
 - **Tenant izolasyonu:** `companyId` yalnızca imzalı token'dan alınır; istemcinin gönderdiği `x-company-id` gibi başlıklar ve query parametreleri yok sayılır. Her sorgu bu değerle sınırlanır.
-- **Parolasız giriş:** `POST /auth/{staff|customer}/login-requests` bağlantı gönderir; `POST /auth/{staff|customer}/sessions` tek kullanımlık token'ı tüketip JWT üretir. Yanıtlar hesabın varlığını ifşa etmez.
+- **Giriş:** `POST /auth/account/sessions` hesap oturumu açar; `POST /auth/context` seçilen üyelik için personel veya müşteri token'ı verir.
 - **Misafir erişimi:** `POST /auth/ticket-access-requests` ile gönderilen bağlantı, yalnızca o adrese ait açık ticket'ı kapsar.
-- **Oturum geçersizleme:** müşteri ve misafir token'ları `ver` alanı ile (müşteri `session_version`, ticket `access_version`) doğrulanır; e-posta değişikliğinde eski oturumlar düşer. Personel oturumları etkilenmez.
+- **Oturum geçersizleme:** müşteri ve misafir token'ları `ver` alanı ile (müşteri `session_version`, ticket `access_version`) doğrulanır; e-posta değişikliğinde eski oturumlar düşer. Pasif üyelik veya şirketin token'ı hemen reddedilir; hesap oturumu açık kalır.
 - **Rate limit:** giriş ve bağlantı uçları, istek başına ve adres başına sınırlıdır. Sınır bellek içi (`Map`) tutulur; birden fazla süreçte çalışırken her süreç kendi sayacını tutar (bkz. [OPERATIONS.md](OPERATIONS.md#reverse-proxy-ve-rate-limit)).
 
 ## 13. Cloudinary dosya yükleme yapılandırması

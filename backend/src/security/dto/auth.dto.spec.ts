@@ -1,6 +1,10 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { CreateSessionDto, LoginRequestDto } from './auth.dto.js';
+import {
+  CreateSessionDto,
+  LoginRequestDto,
+  SessionScopeDto,
+} from './auth.dto.js';
 
 const companyId = '3f2b8a1e-5c4d-4e6f-9a7b-1c2d3e4f5a6b';
 const errors = async (type: new () => object, value: object) =>
@@ -22,5 +26,12 @@ describe('Auth DTO', () => {
     expect(await errors(CreateSessionDto, { token: 'kısa' })).toEqual([
       'token',
     ]);
+  });
+
+  it('yalnızca misafir ve hesap oturumu yenilenir', async () => {
+    for (const type of ['staff', 'customer']) {
+      expect(await errors(SessionScopeDto, { type })).toEqual(['type']);
+    }
+    expect(await errors(SessionScopeDto, { type: 'account' })).toEqual([]);
   });
 });

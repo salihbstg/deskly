@@ -8,12 +8,7 @@ import { seeder } from './utils/seed.js';
 import { createTestApp } from './utils/test-app.js';
 
 /** Token taşıyan (süreli ve beklenen) bildirim türleri. */
-const URGENT = [
-  'STAFF_LOGIN',
-  'CUSTOMER_LOGIN',
-  'TICKET_VERIFICATION',
-  'TICKET_ACCESS_LINK',
-];
+const URGENT = ['TICKET_VERIFICATION', 'TICKET_ACCESS_LINK'];
 
 describe('Outbox önceliği (e2e)', () => {
   let context: Awaited<ReturnType<typeof createTestApp>>;
@@ -79,17 +74,17 @@ describe('Outbox önceliği (e2e)', () => {
        GROUP BY 1,2 ORDER BY 1,2`,
     );
 
-  it('eski atama yığınının ardından gelen giriş ve doğrulama e-postaları önce gider', async () => {
+  it('eski atama yığınının ardından gelen doğrulama e-postaları önce gider', async () => {
     await queue('TICKET_ASSIGNED', 30, 600);
     for (const type of URGENT) await queue(type, 1);
 
     await worker.processDue();
 
-    expect(sent()).toEqual([...times('öncelikli', 4), ...times('atama', 6)]);
+    expect(sent()).toEqual([...times('öncelikli', 2), ...times('atama', 8)]);
   });
 
   it('öncelikli kuyruk doluyken de her turda atama bildirimleri ilerler', async () => {
-    await queue('STAFF_LOGIN', 20, 60);
+    await queue('TICKET_VERIFICATION', 20, 60);
     await queue('TICKET_ASSIGNED', 5);
 
     await worker.processDue();
@@ -100,7 +95,7 @@ describe('Outbox önceliği (e2e)', () => {
     expect(transport.sent).toHaveLength(25);
   });
 
-  it.each(['STAFF_LOGIN', 'TICKET_ASSIGNED'])(
+  it.each(['TICKET_VERIFICATION', 'TICKET_ASSIGNED'])(
     'yalnızca %s varken tur en eski 10 kaydı birer kez gönderir',
     async (type) => {
       // Ekleme sırası yaş sırasıdır: ilk 10 kayıt gitmeli, son 2 beklemeli.
@@ -129,7 +124,7 @@ describe('Outbox önceliği (e2e)', () => {
   );
 
   it('eşzamanlı işçiler karışık kuyrukta her kaydı bir kez gönderir', async () => {
-    await queue('STAFF_LOGIN', 15);
+    await queue('TICKET_VERIFICATION', 15);
     await queue('TICKET_ASSIGNED', 15);
 
     for (let round = 0; round < 3; round++) {

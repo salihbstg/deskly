@@ -90,6 +90,17 @@ export class UserService {
   ) {
     return this.locked(companyId, actorId, async (manager) => {
       const user = await this.find(manager, companyId, id);
+      // Adres değişirse satır başka bir kişinin hesabına bağlı kalırdı.
+      if (user.accountId && email !== undefined && email !== user.email) {
+        throw new ConflictException(
+          'Bu üyelik bir hesaba bağlı; e-posta adresi buradan değiştirilemez.',
+          { errorCode: ErrorCode.EMAIL_LINKED_TO_ACCOUNT },
+        );
+      }
+      // Yeni adresin sahibi üyeliği baştan onaylayabilmeli.
+      if (email !== undefined && email !== user.email) {
+        user.claimDeclinedAt = null;
+      }
       manager.merge(User, user, { email, fullName });
       return view(await manager.save(user));
     }).catch(conflictOnDuplicate(DUPLICATE));

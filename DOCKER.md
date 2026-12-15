@@ -24,6 +24,9 @@ doldurun. `backend/.env` Compose tarafından kullanılmaz ve imaja kopyalanmaz.
   daha varsa `2` (aksi halde tüm kullanıcılar rate limit'te tek IP sayılır). `2`
   iken frontend portuna proxy atlanarak erişilememelidir. Dış proxy
   `X-Forwarded-For` eklemeli ve `client_max_body_size 25m` kullanmalıdır.
+- Oturum çerezi `Secure; SameSite=Strict`'tir: arayüz https (veya `localhost`)
+  üzerinden açılmalı, API aynı site olmalıdır. `AUTH_COOKIE_PATH` (`/api/auth`)
+  yalnızca `VITE_API_URL` değiştirilirse ayarlanır.
 - `VITE_API_URL` build zamanında pakete gömülür (varsayılan `/api`).
 
 ## İlk çalıştırma
@@ -114,6 +117,43 @@ docker compose build --pull
 docker compose run --rm -e PGOPTIONS="-c lock_timeout=5s" backend npm run migration:run:prod
 docker compose up -d --wait
 ```
+
+Oturum sürümüne geçiş (`AddAuthSessions`): migration yalnızca tablo ekler;
+backend ve frontend birlikte güncellenmelidir. Herkes bir kez yeniden giriş
+yapar. Geri dönüşte önce eski imajlar başlatılır; yeni tablolar eski sürümü
+etkilemez, istenirse yeni imajla `migration:revert` edilir (oturumlar silinir).
+
+Hesap sürümü (`AddAccounts`): üç enum yeniden oluşturulduğu için
+`email_notifications`, `email_verifications` ve `auth_sessions` kısa süre
+kilitlenir; yoğun olmayan bir saatte çalıştırın. Geri dönüşte sıra önemlidir:
+backend durdurulur, yeni imajla `migration:revert` edilir (hesaplar, hesap
+oturumları ve bekleyen hesap e-postaları silinir), sonra eski imajlar
+başlatılır.
+
+Doğrulamalı şirket kaydı (`AddUserAccount`): `users` tablosuna boş bir sütun
+ekler. `POST /companies` artık hesap oturumu ister; backend ve frontend
+birlikte güncellenmelidir. Geri dönüşte sütun eski sürümü etkilemez; istenirse
+yeni imajla `migration:revert` edilir (yalnızca hesap bağları silinir). `revert` her seferinde son migration'ı geri alır: `AddAccounts`'ı geri
+almadan önce bu migration geri alınmalıdır.
+
+Üyelik bağlama ve merkezi giriş (`AddMembershipLinks`): yalnızca sütun, kısıt ve
+indeks ekler; hiçbir kayıt kendiliğinden bağlanmaz. Backend ve frontend birlikte
+güncellenmelidir: `/login` e-posta ve parola ister. Geri dönüşte önce yeni imajla
+`migration:revert` edilir (müşteri bağları, onay redleri ve bekleyen hesap e-postası
+değişiklikleri silinir; değişmiş adresler satırlarda kalır).
+
+Bildirimden talebe dönüş (`AddAccountLinkTarget`): `email_notifications` ve
+`email_verifications` tablolarına boş bir `target` sütunu ve kısıt ekler. Backend
+ve frontend birlikte güncellenmelidir. Geri dönüşte yeni imajla `migration:revert`
+edilir; bekleyen bağlantılar çalışmaya devam eder, yalnızca hedef talebi unutur.
+
+Eski girişin kaldırılması (`RemoveLegacyLogin`): personel ve müşteri
+`auth_sessions` kayıtlarını, eski giriş e-postası ve token kayıtlarını ve enum
+değerlerini siler; `email_notifications` ve `email_verifications` kısa süre
+kilitlenir. Silinen kayıtlar geri gelmez, **önce yedek alın**. Backend ve
+frontend birlikte güncellenmelidir. Herkes hesap açıp üyeliğini onaylayarak
+girer. Geri dönüşte yeni imajla `migration:revert` edilir (yalnızca enum
+değerleri geri gelir), sonra eski imajlar başlatılır.
 
 PostgreSQL ana sürümünü (`17`) yalnızca etiketi değiştirerek yükseltmeyin;
 yedekle–geri yükle gerekir.

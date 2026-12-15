@@ -8,19 +8,38 @@ import { RateLimitModule } from '../common/rate-limit.js';
 import { Company } from '../company/entities/company.entity.js';
 import { BlockedEmail } from '../customer/entities/blocked-email.entity.js';
 import { Customer } from '../customer/entities/customer.entity.js';
+import { CustomerModule } from '../customer/customer.module.js';
 import { EmailModule } from '../email/email.module.js';
 import { Ticket } from '../ticket/entities/ticket.entity.js';
 import { User } from '../user/entities/user.entity.js';
-import { AuthController } from './controllers/auth.controller.js';
+import { MembershipController } from './controllers/membership.controller.js';
+import { AccountController } from './controllers/account.controller.js';
 import { MeController } from './controllers/me.controller.js';
 import { TicketAccessController } from './controllers/ticket-access.controller.js';
+import { SessionController } from './controllers/session.controller.js';
+import { Account } from './entities/account.entity.js';
+import { AuthSession } from './entities/auth-session.entity.js';
+import { RefreshToken } from './entities/refresh-token.entity.js';
 import { AuthGuard } from './guards/auth.guard.js';
-import { AuthService } from './services/auth.service.js';
+import { AccountService } from './services/account.service.js';
+import { AccountEmailService } from './services/account-email.service.js';
+import { MembershipService } from './services/membership.service.js';
+import { SessionService } from './services/session.service.js';
+import { SessionCookies } from './session-cookies.js';
 import { TicketAccessService } from './services/ticket-access.service.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, Customer, Company, Ticket, BlockedEmail]),
+    TypeOrmModule.forFeature([
+      User,
+      Customer,
+      Company,
+      Ticket,
+      BlockedEmail,
+      AuthSession,
+      RefreshToken,
+      Account,
+    ]),
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
@@ -32,18 +51,29 @@ import { TicketAccessService } from './services/ticket-access.service.js';
         }
         return {
           secret,
-          signOptions: { expiresIn: '1h', algorithm: 'HS256' },
+          signOptions: { expiresIn: '15m', algorithm: 'HS256' },
           verifyOptions: { algorithms: ['HS256'] },
         };
       },
     }),
     EmailModule,
+    CustomerModule,
     RateLimitModule,
   ],
-  controllers: [AuthController, TicketAccessController, MeController],
+  controllers: [
+    TicketAccessController,
+    SessionController,
+    AccountController,
+    MeController,
+    MembershipController,
+  ],
   providers: [
-    AuthService,
     TicketAccessService,
+    AccountService,
+    AccountEmailService,
+    MembershipService,
+    SessionService,
+    SessionCookies,
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
 })

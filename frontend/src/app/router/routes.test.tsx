@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
-import type { SessionType } from '@/features/auth/types'
+import type { CompanySessionType } from '@/features/auth/types'
 import { mockCompany } from '@/test/company'
 import { mockRequester } from '@/test/requester'
 import { renderApp } from '@/test/render-app'
@@ -13,7 +13,7 @@ import { detail, mockStaffLists, TICKET_ID } from '@/test/tickets'
 
 /** Korumalı alanlar için ilgili oturumu açar. */
 const open = (path: string) => {
-  const areas: [string, SessionType][] = [
+  const areas: [string, CompanySessionType][] = [
     ['/app', 'staff'],
     ['/portal', 'customer'],
     ['/guest', 'guest'],
@@ -39,17 +39,21 @@ describe('route haritası', () => {
     ['/', 'Müşteri desteğinizi tek yerden yönetin'],
     ['/register', 'Şirket oluştur'],
     ['/login', 'Giriş yap'],
-    ['/auth/verify', 'Giriş doğrulama'],
     ['/ticket-access', 'Talep erişimi'],
     ['/tickets/new', 'Yeni destek talebi'],
     ['/email-change', 'E-posta değişikliği'],
-    ['/c/abc/login', 'Müşteri girişi'],
-    ['/c/abc/staff-login', 'Personel girişi'],
+    ['/account/register', 'Hesap oluştur'],
+    ['/account/email-change', 'Hesap e-postası'],
+    ['/account/forgot-password', 'Parolamı unuttum'],
+    ['/account/setup', 'Parola belirleyin'],
+    ['/account/reset-password', 'Parolayı yenileyin'],
+    // Oturum yokken girişe yönlenir.
+    ['/account', 'Giriş yap'],
     ['/c/abc/new-ticket', 'Adres doğrulama'],
     // Backend bildirim e-postalarının kullandığı iki yol.
     ['/c/abc/access', 'Erişim bağlantısı'],
-    // Oturum yokken müşteri girişine yönlenir.
-    ['/c/abc/tickets/1', 'Müşteri girişi'],
+    // Oturum yokken merkezi girişe yönlenir.
+    ['/c/abc/tickets/1', 'Giriş yap'],
     ['/app', 'Genel Bakış'],
     ['/app/tickets', 'Talepler'],
     [`/app/tickets/${TICKET_ID}`, 'Fatura hatası'],

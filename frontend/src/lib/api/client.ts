@@ -9,12 +9,19 @@ export interface RequestOptions {
   query?: QueryParams
   signal?: AbortSignal
   headers?: Record<string, string>
+  /** Ayrı origin'de çerez gönderilip alınacaksa 'include'. */
+  credentials?: RequestCredentials
 }
 
 export interface ApiClientOptions {
   baseUrl: string
   /** Oturum katmanı bağlayacak; istemci token saklamaz. */
-  getToken?: () => string | null
+  getToken?: () => string | null | Promise<string | null>
+  /**
+   * Süresi dolan token yerine yenisi; null ise istek tekrarlanmaz. Verilmezse
+   * 401 TOKEN_EXPIRED diğer 401'ler gibidir.
+   */
+  renewToken?: (expired: string) => Promise<string | null>
   /** Token gönderilen istek 401 alırsa, kullanılan token ile çağrılır. */
   onUnauthorized?: (token: string, code: string) => void
 }
@@ -27,12 +34,14 @@ export interface DownloadedFile {
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
 
 /**
- * Fetch tabanlı, React'ten bağımsız istemci. Hiçbir isteği kendiliğinden
- * tekrarlamaz. Hata olarak ApiError veya (iptalde) AbortError fırlatır.
+ * Fetch tabanlı, React'ten bağımsız istemci. Yalnızca süresi dolan token
+ * yenilendiğinde isteği bir kez tekrarlar; sunucu o isteği işlememiştir. Hata
+ * olarak ApiError veya (iptalde) AbortError fırlatır.
  */
 export function createApiClient({
   baseUrl,
   getToken,
+  renewToken,
   onUnauthorized,
 }: ApiClientOptions) {
   function buildUrl(path: string, query: QueryParams = {}) {
@@ -70,11 +79,13 @@ export function createApiClient({
     method: Method,
     path: string,
     body: unknown,
-    { query, signal, headers: extra }: RequestOptions,
-  ) {
+    options: RequestOptions,
+    renewed?: string,
+  ): Promise<Response> {
+    const { query, signal, headers: extra, credentials } = options
     const url = buildUrl(path, query)
     const headers = new Headers(extra)
-    const token = getToken?.()
+    const token = renewed ?? (await getToken?.())
     if (token) headers.set('Authorization', `Bearer ${token}`)
 
     let payload: BodyInit | undefined
@@ -88,12 +99,17 @@ export function createApiClient({
     }
 
     const response = await transport(
-      () => fetch(url, { method, headers, body: payload, signal }),
+      () =>
+        fetch(url, { method, headers, body: payload, signal, credentials }),
       signal,
     )
     if (!response.ok) {
       const text = await response.text().catch(() => '')
       const error = apiErrorFromResponse(response.status, response.headers, text)
+      if (token && !renewed && error.code === 'TOKEN_EXPIRED') {
+        const next = await renewToken?.(token)
+        if (next) return send(method, path, body, options, next)
+      }
       // E-posta bağlantısı hatası oturumla ilgili değildir; 403 oturumu kapatmaz.
       if (
         token &&

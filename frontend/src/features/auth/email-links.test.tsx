@@ -19,7 +19,6 @@ import {
   signIn,
 } from '@/test/session'
 
-import { rememberReturnTo } from './return-to'
 import { sessionStore } from './session-store'
 
 const LINK_TOKEN = 'tek-kullanimlik-baglanti-token-degeri'
@@ -43,32 +42,6 @@ const created = (accessToken: string) => () =>
 const button = (name: string) => screen.findByRole('button', { name })
 
 describe('e-posta bağlantıları', () => {
-  it.each([
-    ['staff', '/auth/staff/sessions', 'Genel Bakış'],
-    ['customer', '/auth/customer/sessions', 'Merhaba, Ada Lovelace'],
-  ] as const)(
-    '%s bağlantısı yalnızca düğmeyle ve bir kez tüketilir',
-    async (type, endpoint, title) => {
-      const jwt = makeToken(type)
-      const bodies = mockPost(endpoint, created(jwt))
-      mockRequester()
-      mockMe(() => Response.json(principals[type]()))
-      const router = renderApp(`/auth/verify#type=${type}&token=${LINK_TOKEN}`)
-
-      const confirm = await button('Giriş yap')
-      await waitFor(() => expect(router.state.location.hash).toBe(''))
-      expect(bodies).toEqual([])
-
-      await userEvent.dblClick(confirm)
-
-      expect(
-        await screen.findByRole('heading', { name: title }),
-      ).toBeInTheDocument()
-      expect(bodies).toEqual([{ token: LINK_TOKEN }])
-      expect(sessionStore.getToken(type)).toBe(jwt)
-    },
-  )
-
   it('misafir bağlantısı guest oturumu açar', async () => {
     const bodies = mockPost(
       '/auth/ticket-access-sessions',
@@ -83,36 +56,71 @@ describe('e-posta bağlantıları', () => {
       await screen.findByRole('heading', { name: 'Destek talebiniz' }),
     ).toBeInTheDocument()
     expect(bodies).toEqual([{ token: LINK_TOKEN }])
-    expect(sessionStore.getToken('staff')).toBeNull()
+    expect(sessionStore.peek('staff')).toBeNull()
   })
 
-  it('giriş sonrası kayıtlı sayfaya döner', async () => {
-    rememberReturnTo('staff', '/app/categories')
-    mockPost('/auth/staff/sessions', created(makeToken('staff')))
-    mockMe(() => Response.json(principals.staff()))
-    const router = renderApp(`/auth/verify#type=staff&token=${LINK_TOKEN}`)
+  describe('talebin misafir oturumu varken erişim bağlantısı', () => {
+    const url = `/ticket-access#token=${LINK_TOKEN}&ticket=t1`
+    const current = () => signIn('guest', makeToken('guest', { sub: 't1' }))
 
-    await userEvent.click(await button('Giriş yap'))
+    it('token tüketilmeden talebi açar', async () => {
+      const jwt = current()
+      const bodies = mockPost('/auth/ticket-access-sessions', created(jwt))
+      mockRequester()
+      mockMe(() => Response.json(principals.guest()))
+      const router = renderApp(url)
 
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe('/app/categories'),
-    )
+      expect(
+        await screen.findByRole('heading', { name: 'Destek talebiniz' }),
+      ).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/guest/ticket')
+      expect(router.state.location.hash).toBe('')
+      expect(bodies).toEqual([])
+    })
+
+    it('sunucu oturumu reddederse bağlantı kullanılabilir', async () => {
+      current()
+      const fresh = makeToken('guest', { sub: 't1', exp: 4_000_000_000 })
+      const bodies = mockPost('/auth/ticket-access-sessions', created(fresh))
+      mockRequester()
+      let attempts = 0
+      mockMe(() =>
+        ++attempts === 1
+          ? apiError(401, 'UNAUTHORIZED')
+          : Response.json(principals.guest()),
+      )
+      renderApp(url)
+
+      await userEvent.click(await button('Talebi aç'))
+
+      expect(
+        await screen.findByRole('heading', { name: 'Destek talebiniz' }),
+      ).toBeInTheDocument()
+      expect(bodies).toEqual([{ token: LINK_TOKEN }])
+      expect(sessionStore.peek('guest')).toBe(fresh)
+    })
+
+    it('başka talebin oturumu onay adımını atlatmaz', async () => {
+      signIn('guest', makeToken('guest', { sub: 't2' }))
+      renderApp(url)
+
+      expect(await button('Talebi aç')).toBeInTheDocument()
+    })
   })
 
   it('geçersiz bağlantı mevcut oturumu kapatmaz', async () => {
     const current = signIn('staff')
-    mockPost('/auth/staff/sessions', () =>
+    mockPost('/auth/ticket-access-sessions', () =>
       apiError(401, 'VERIFICATION_LINK_INVALID'),
     )
-    renderApp(`/auth/verify#type=staff&token=${LINK_TOKEN}`)
+    renderApp(`/ticket-access#token=${LINK_TOKEN}`)
 
-    await userEvent.click(await button('Giriş yap'))
+    await userEvent.click(await button('Talebi aç'))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Yeni bir bağlantı isteyin.',
     )
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
-    expect(sessionStore.getToken('staff')).toBe(current)
+    expect(sessionStore.peek('staff')).toBe(current)
   })
 
   it('geçici hatada yeniden denenebilir ve token loglanmaz', async () => {
@@ -156,7 +164,7 @@ describe('e-posta bağlantıları', () => {
     expect(bodies).toEqual([{ token: LINK_TOKEN }])
   })
 
-  it.each(['/auth/verify', '/auth/verify#type=admin&token=x', '/email-change'])(
+  it.each(['/ticket-access', '/email-change'])(
     '%s eksik bağlantıda düğme göstermez',
     async (path) => {
       renderApp(path)
@@ -168,7 +176,7 @@ describe('e-posta bağlantıları', () => {
   )
 
   it.each([
-    `/auth/verify#type=staff&token=${LINK_TOKEN}`,
+    `/ticket-access#token=${LINK_TOKEN}`,
     `/tickets/new#companyId=c1&token=${LINK_TOKEN}`,
   ])(
     'tarayıcıda %s parçası history.replaceState ile silinir',

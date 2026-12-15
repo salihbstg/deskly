@@ -26,6 +26,12 @@ describe('returnTo', () => {
     expect(safeReturnTo(value, 'staff')).toBe('/app')
   })
 
+  it('şirket kaydı yalnızca hesap oturumunun dönüş yoludur', () => {
+    expect(safeReturnTo('/register', 'account')).toBe('/register')
+    expect(safeReturnTo('/register/x', 'account')).toBe('/select')
+    expect(safeReturnTo('/register', 'staff')).toBe('/app')
+  })
+
   it('kayıt bir kez kullanılır ve bir saat sonra geçersizdir', () => {
     rememberReturnTo('staff', '/app/team')
     expect(consumeReturnTo('staff')).toBe('/app/team')
@@ -36,5 +42,22 @@ describe('returnTo', () => {
     vi.advanceTimersByTime(61 * 60_000)
     expect(consumeReturnTo('staff')).toBe('/app')
     vi.useRealTimers()
+  })
+})
+
+describe('bildirim hedefi', () => {
+  it('yalnızca hesap dönüşünde talep bağlantısına izin verir', () => {
+    expect(safeReturnTo('/c/a/staff/tickets/t', 'account')).toBe(
+      '/c/a/staff/tickets/t',
+    )
+    for (const path of [
+      '//kotu.example/c/a/tickets/t',
+      '/c/a/guest/tickets/t',
+      '/c/a/tickets/t/../../login',
+      '/c/a/access',
+    ]) {
+      expect(safeReturnTo(path, 'account')).toBe('/select')
+    }
+    expect(safeReturnTo('/c/a/tickets/t', 'customer')).toBe('/portal')
   })
 })

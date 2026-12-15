@@ -1,3 +1,4 @@
+import { sessionClients } from '@/features/auth/clients'
 import { api } from '@/lib/api/api'
 
 import type {
@@ -18,5 +19,6 @@ export const getPublicCategories = (companyId: string, signal?: AbortSignal) =>
     { signal },
   )
 
+/** Kurucu, açık hesap oturumunun sahibidir. */
 export const createCompany = (body: CreateCompanyRequest) =>
-  api.post<CreatedCompany>('/companies', body)
+  sessionClients.account.post<CreatedCompany>('/companies', body)

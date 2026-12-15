@@ -1,10 +1,19 @@
-import type { SessionType } from './types'
+import type { MembershipType, SessionType } from './types'
 
 /** Her oturum türünün dönebileceği alan ve varsayılan sayfası. */
-const AREAS: Record<SessionType, { root: string; home: string }> = {
+const AREAS: Record<
+  SessionType,
+  { root: string; home: string; also?: string[] }
+> = {
   staff: { root: '/app', home: '/app' },
   customer: { root: '/portal', home: '/portal' },
   guest: { root: '/guest', home: '/guest/ticket' },
+  // Girişten sonra şirket seçilir; şirket kaydı da hesap oturumu ister.
+  account: {
+    root: '/account',
+    home: '/select',
+    also: ['/register', '/select'],
+  },
 }
 
 const key = (type: SessionType) => `deskly.returnTo.${type}`
@@ -13,11 +22,16 @@ const LOCAL = 'http://app.invalid'
 
 /** Yalnızca uygulama içi ve oturumun alanındaki yollar; aksi halde ana sayfa. */
 export function safeReturnTo(value: unknown, type: SessionType): string {
-  const { root, home } = AREAS[type]
+  const { root, home, also } = AREAS[type]
   if (typeof value !== 'string' || !value.startsWith('/')) return home
   // URL ayrıştırması "//host", "/\host" ve "/../" hilelerini açığa çıkarır.
   const url = new URL(value, LOCAL)
-  const inside = url.pathname === root || url.pathname.startsWith(`${root}/`)
+  const inside =
+    // Hesapla girişten sonra bildirimdeki talebe dönülür.
+    (type === 'account' && parseTicketLink(url.pathname) !== null) ||
+    url.pathname === root ||
+    url.pathname.startsWith(`${root}/`) ||
+    also?.includes(url.pathname)
   return url.origin === LOCAL && inside ? url.pathname + url.search : home
 }
 
@@ -32,6 +46,49 @@ export function rememberReturnTo(type: SessionType, path: string) {
 
 export const forgetReturnTo = (type: SessionType) =>
   localStorage.removeItem(key(type))
+
+/** Bildirim e-postasının açmak istediği talep. */
+export interface TicketTarget {
+  type: MembershipType
+  companyId: string
+  ticketId: string
+}
+
+const TICKET_LINK = /^\/c\/([^/]+)\/(staff\/)?tickets\/([^/]+)$/
+
+export const ticketLinkPath = ({ type, companyId, ticketId }: TicketTarget) =>
+  `/c/${encodeURIComponent(companyId)}/${type === 'staff' ? 'staff/' : ''}tickets/${encodeURIComponent(ticketId)}`
+
+/** Talebin oturum içindeki sayfası. */
+export const ticketPath = ({ type, ticketId }: TicketTarget) =>
+  `/${type === 'staff' ? 'app' : 'portal'}/tickets/${encodeURIComponent(ticketId)}`
+
+export function parseTicketLink(path: string): TicketTarget | null {
+  const match = TICKET_LINK.exec(path)
+  return match
+    ? {
+        type: match[2] ? 'staff' : 'customer',
+        companyId: match[1],
+        ticketId: match[3],
+      }
+    : null
+}
+
+/** Hesapla giriş bekleyen talep; kaydı tüketmez. */
+export function pendingTicket(): TicketTarget | null {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(key('account')) ?? 'null',
+    ) as { path?: unknown; at?: unknown } | null
+    return typeof saved?.path === 'string' &&
+      typeof saved.at === 'number' &&
+      Date.now() - saved.at < TTL_MS
+      ? parseTicketLink(saved.path)
+      : null
+  } catch {
+    return null
+  }
+}
 
 /** Kaydı bir kez kullanır. */
 export function consumeReturnTo(type: SessionType): string {

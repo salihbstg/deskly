@@ -17,6 +17,10 @@ export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES, roles);
 /** Route'u müşteri ve misafire açar; personel rolleri @Roles ile belirlenir. */
 export const Requesters = () => SetMetadata(REQUESTERS, true);
 
+export const ACCOUNTS = 'auth:accounts';
+/** Route'u hesap oturumuna açar; hesap oturumu başka hiçbir route'a giremez. */
+export const Accounts = () => SetMetadata(ACCOUNTS, true);
+
 export const ALLOW_ANONYMOUS = 'auth:anonymous';
 /**
  * Authorization başlığı yoksa geçirir (auth boş kalır); varsa normal doğrulanır.

@@ -11,7 +11,7 @@ import { ApiError } from '@/lib/api/api-error'
 import { PrincipalContext, useStaffPrincipal } from './principal'
 import { rememberReturnTo } from './return-to'
 import { sessionStore } from './session-store'
-import { signInPath } from './sign-in-path'
+import { guestAccessPath } from './sign-in-path'
 import type { SessionType, StaffRole } from './types'
 import { useSession } from './use-session'
 
@@ -69,12 +69,28 @@ export function RequireSession({
   }
 }
 
-/** Şirket biliniyorsa giriş sayfasına yönlendirir, bilinmiyorsa açıklar. */
+/** Gidilecek giriş sayfası; misafirde şirket bilinmiyorsa null. */
+function signInTarget(type: SessionType) {
+  if (type === 'guest') {
+    const companyId = sessionStore.lastCompanyId(type)
+    return companyId ? guestAccessPath(companyId) : null
+  }
+  // Hesabı açık kişi yeniden parola girmez, şirketini seçer.
+  if (
+    type !== 'account' &&
+    !sessionStore.isSignedOut(type) &&
+    sessionStore.hint('account')
+  ) {
+    return '/select?choose=1'
+  }
+  return '/login'
+}
+
+/** Giriş sayfası biliniyorsa yönlendirir, bilinmiyorsa açıklar. */
 function SignInRedirect({ type }: { type: SessionType }) {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
-  const companyId = sessionStore.lastCompanyId(type)
-  const target = companyId ? signInPath(type, companyId) : null
+  const target = signInTarget(type)
 
   useEffect(() => {
     if (!sessionStore.isSignedOut(type)) {
@@ -89,7 +105,7 @@ function SignInRedirect({ type }: { type: SessionType }) {
       <EmptyState
         icon={Lock}
         title="Oturum açmanız gerekiyor"
-        description="Şirketinizin giriş sayfasını veya e-postanızdaki bağlantıyı kullanın."
+        description="E-postanızdaki erişim bağlantısını kullanın."
       />
     </main>
   )

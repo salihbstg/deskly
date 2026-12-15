@@ -15,14 +15,24 @@ import { Ticket } from '../../ticket/entities/ticket.entity.js';
 import { TicketStatus } from '../../ticket/enums/ticket-status.enum.js';
 import { User } from '../../user/entities/user.entity.js';
 import { UserRole } from '../../user/enums/user-role.enum.js';
-import { AuthContext, GuestJwtPayload, JwtPayload } from '../auth.types.js';
 import {
+  AccountContext,
+  AccountJwtPayload,
+  AuthContext,
+  GuestJwtPayload,
+  JwtPayload,
+} from '../auth.types.js';
+import {
+  ACCOUNTS,
   ALLOW_ANONYMOUS,
   IS_PUBLIC,
   REQUESTERS,
   ROLES,
 } from '../decorators/auth.decorators.js';
 import { ErrorCode } from '../../common/errors/error-code.js';
+import { Account } from '../entities/account.entity.js';
+import { AuthSession } from '../entities/auth-session.entity.js';
+import { liveSession } from '../session-scope.js';
 
 /**
  * Varsayılan olarak her route'u reddeder. Rol ve aktiflik her istekte
@@ -40,6 +50,8 @@ export class AuthGuard implements CanActivate {
     private readonly companies: Repository<Company>,
     @InjectRepository(Ticket)
     private readonly tickets: Repository<Ticket>,
+    @InjectRepository(AuthSession)
+    private readonly sessions: Repository<AuthSession>,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -50,7 +62,7 @@ export class AuthGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<{
       headers: { authorization?: string };
-      auth?: AuthContext;
+      auth?: AuthContext | AccountContext;
     }>();
     if (
       request.headers.authorization === undefined &&
@@ -62,7 +74,12 @@ export class AuthGuard implements CanActivate {
     request.auth = auth;
 
     const roles = this.reflector.getAllAndOverride<UserRole[]>(ROLES, targets);
-    if (auth.type === 'staff') {
+    // Önce ayrılır: @Requesters() hesap oturumunu kapsamaz.
+    if (auth.type === 'account') {
+      if (this.reflector.getAllAndOverride<boolean>(ACCOUNTS, targets)) {
+        return true;
+      }
+    } else if (auth.type === 'staff') {
       if (roles?.includes(auth.role)) return true;
     } else if (this.reflector.getAllAndOverride<boolean>(REQUESTERS, targets)) {
       return true;
@@ -70,15 +87,15 @@ export class AuthGuard implements CanActivate {
     throw new ForbiddenException();
   }
 
-  private async authenticate(header?: string): Promise<AuthContext> {
+  private async authenticate(
+    header?: string,
+  ): Promise<(AuthContext | AccountContext) & { sessionId?: string }> {
     const [scheme, token] = header?.split(' ') ?? [];
     if (scheme !== 'Bearer' || !token) throw new UnauthorizedException();
 
-    let payload: JwtPayload | GuestJwtPayload;
+    let payload: JwtPayload | GuestJwtPayload | AccountJwtPayload;
     try {
-      payload = await this.jwtService.verifyAsync<JwtPayload | GuestJwtPayload>(
-        token,
-      );
+      payload = await this.jwtService.verifyAsync(token);
     } catch (error) {
       const expired = (error as Error).name === 'TokenExpiredError';
       throw new UnauthorizedException(
@@ -91,6 +108,11 @@ export class AuthGuard implements CanActivate {
       );
     }
 
+    // Hesabın şirketi yoktur; şirket koşullarına hiç girmez.
+    if (payload.type === 'account') return this.account(payload);
+    // companyId yoksa TypeORM koşulu yok sayardı.
+    if (!payload.companyId) throw new UnauthorizedException();
+
     const companyActive = await this.companies.existsBy({
       id: payload.companyId,
       isActive: true,
@@ -99,6 +121,16 @@ export class AuthGuard implements CanActivate {
 
     if (payload.type === 'guest') {
       const { sub, companyId, ticketId } = payload;
+      // sid yoksa TypeORM koşulu yok sayardı.
+      if (
+        !payload.sid ||
+        !(await this.sessions.existsBy({
+          ...liveSession(payload),
+          id: payload.sid,
+        }))
+      ) {
+        throw new UnauthorizedException();
+      }
       // ticketId yoksa TypeORM koşulu yok sayardı.
       if (ticketId && sub === ticketId) {
         const ticket = await this.tickets.findOne({
@@ -127,17 +159,52 @@ export class AuthGuard implements CanActivate {
     };
     if (payload.type === 'staff') {
       const user = await this.users.findOneBy(where);
-      if (user) {
+      const session =
+        user && (await this.membershipSession(payload.sid, user.accountId));
+      if (user && session) {
         const { id, companyId, role } = user;
-        return { type: 'staff', id, companyId, role };
+        return { type: 'staff', id, companyId, role, ...session };
       }
     } else if (payload.type === 'customer') {
       const customer = await this.customers.findOneBy(where);
       if (customer && customer.sessionVersion === (payload.ver ?? 0)) {
+        const session = await this.membershipSession(
+          payload.sid,
+          customer.accountId,
+        );
         const { id, companyId } = customer;
-        return { type: 'customer', id, companyId };
+        if (session) return { type: 'customer', id, companyId, ...session };
       }
     }
     throw new UnauthorizedException();
+  }
+
+  /**
+   * Personel ve müşteri token'ı yalnızca üyeliğin bağlı olduğu hesabın
+   * oturumuyla geçer; bağ kalkınca hemen geçersizleşir.
+   */
+  private async membershipSession(sid: string, accountId: string | null) {
+    // sid yoksa TypeORM koşulu yok sayardı.
+    if (!sid || accountId === null) return null;
+    return (await this.liveAccount(accountId, sid))
+      ? { sessionId: sid, accountId }
+      : null;
+  }
+
+  private async liveAccount(sub: string, sid: string): Promise<boolean> {
+    const where = liveSession({ type: 'account', companyId: null, sub });
+    return (
+      (await this.sessions.existsBy({ ...where, id: sid })) &&
+      (await this.sessions.manager.existsBy(Account, {
+        id: sub,
+        isActive: true,
+      }))
+    );
+  }
+
+  private async account({ sub, sid }: AccountJwtPayload) {
+    const live = sub && sid && (await this.liveAccount(sub, sid));
+    if (!live) throw new UnauthorizedException();
+    return { type: 'account' as const, id: sub, sessionId: sid };
   }
 }

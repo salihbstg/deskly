@@ -67,14 +67,17 @@ describe('Customer ve Guest kimlik doğrulama (e2e)', () => {
   const ACCESS = '/auth/ticket-access-requests';
   const openSession = (token: string) =>
     http().post('/auth/ticket-access-sessions').send({ token });
-  const loginToken = (companyId: string, email: string) =>
-    requestMail('/auth/customer/login-requests', companyId, email);
-  const customerSession = (token: string) =>
-    http().post('/auth/customer/sessions').send({ token });
   const probe = (ticketId: string, token: string) =>
     http().get(`/probe/tickets/${ticketId}`).set(bearer(token));
   const claims = (token: string) =>
     JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+  /** Yeniden imzalanacak içerik. */
+  const body = (token: string) => {
+    const payload = claims(token);
+    delete payload.iat;
+    delete payload.exp;
+    return payload;
+  };
 
   const addCustomer = async (companyId: string, email: string) =>
     (
@@ -115,58 +118,15 @@ describe('Customer ve Guest kimlik doğrulama (e2e)', () => {
   };
 
   describe('Customer', () => {
-    it('tek kullanımlık, hash saklanan bağlantı e-postayı doğrular', async () => {
-      const a = await seed.company();
-      const id = await addCustomer(a.id, 'c@x.com');
-      const token = await loginToken(a.id, 'c@x.com');
-      const [stored] = await seed.sql(
-        'SELECT token_hash FROM email_verifications WHERE company_id=$1',
-        [a.id],
-      );
-      expect(stored.token_hash).not.toContain(token);
-
-      const res = await customerSession(token).expect(201);
-      expect(claims(res.body.accessToken)).toMatchObject({
-        sub: id,
-        companyId: a.id,
-        type: 'customer',
-      });
-      const verified = async () =>
-        (
-          await seed.sql(
-            'SELECT email_verified_at v FROM customers WHERE id=$1',
-            [id],
-          )
-        )[0].v;
-      const first = await verified();
-      expect(first).not.toBeNull();
-      await customerSession(token).expect(401);
-      await customerSession('g'.repeat(43)).expect(401);
-      await customerSession(await loginToken(a.id, 'c@x.com')).expect(201);
-      expect(await verified()).toEqual(first);
-    });
-
-    it('eşzamanlı tüketimde tek oturum açılır', async () => {
-      const a = await seed.company();
-      await addCustomer(a.id, 'c@x.com');
-      const token = await loginToken(a.id, 'c@x.com');
-      const results = await Promise.all(
-        [1, 2, 3, 4].map(() => customerSession(token)),
-      );
-      expect(results.filter((r) => r.status === 201)).toHaveLength(1);
-    });
-
     it.each(['customers', 'companies'])(
-      'pasif %s ile oturum açılmaz ve eski JWT geçmez',
+      'pasif %s: JWT geçmez',
       async (table) => {
         const a = await seed.company();
         const id = await addCustomer(a.id, 'c@x.com');
-        const token = await loginToken(a.id, 'c@x.com');
         const jwt = await seed.bearer(id, a.id, 'customer');
         await seed.sql(`UPDATE ${table} SET is_active=false WHERE id=$1`, [
           table === 'customers' ? id : a.id,
         ]);
-        await customerSession(token).expect(401);
         await http().get(`/probe/tickets/${id}`).set(jwt).expect(401);
       },
     );
@@ -181,11 +141,9 @@ describe('Customer ve Guest kimlik doğrulama (e2e)', () => {
       // Aynı adres başka şirkette ayrı hesaptır.
       await addCustomer(b.id, mine.email);
       await link(mine.id, id);
-      const res = await customerSession(
-        await loginToken(a.id, mine.email),
-      ).expect(201);
-      const token = res.body.accessToken as string;
-      expect(claims(token).sub).toBe(id);
+      const token = (
+        await seed.bearer(id, a.id, 'customer')
+      ).Authorization.slice(7);
 
       await probe(mine.id, token).expect(200);
       await probe(other.id, token).expect(404);
@@ -197,16 +155,14 @@ describe('Customer ve Guest kimlik doğrulama (e2e)', () => {
       await http().get(`/probe/tickets/${mine.id}`).set(forged).expect(401);
     });
 
-    it('engelli müşteri giriş yapar ve ticketını görür', async () => {
+    it('engelli müşteri ticketını görür', async () => {
       const a = await seed.company();
       const ticket = await seed.ticket(a.id, null);
       const id = await addCustomer(a.id, ticket.email);
       await link(ticket.id, id);
       await http().post(`/customers/${id}/block`).set(a.auth).expect(200);
-      const res = await customerSession(
-        await loginToken(a.id, ticket.email),
-      ).expect(201);
-      await probe(ticket.id, res.body.accessToken).expect(200);
+      const auth = await seed.bearer(id, a.id, 'customer');
+      await http().get(`/probe/tickets/${ticket.id}`).set(auth).expect(200);
       await openSession(await requestMail(ACCESS, a.id, ticket.email)).expect(
         201,
       );
@@ -214,7 +170,7 @@ describe('Customer ve Guest kimlik doğrulama (e2e)', () => {
   });
 
   describe('Guest', () => {
-    it('token yalnızca açık POST ile tüketilir; JWT 1 saatlik ve ticketa bağlı', async () => {
+    it('token yalnızca açık POST ile tüketilir; JWT 15 dakikalık ve ticketa bağlı', async () => {
       const { a, ticket, token } = await guest();
       const [row] = await seed.sql(
         `SELECT token_hash, ticket_id,
@@ -241,7 +197,7 @@ describe('Customer ve Guest kimlik doğrulama (e2e)', () => {
         companyId: a.id,
         type: 'guest',
       });
-      expect(payload.exp - payload.iat).toBe(3600);
+      expect(payload.exp - payload.iat).toBe(900);
       expect(await unused(a.id)).toHaveLength(0);
       await openSession(token).expect(401);
       await probe(ticket.id, jwt).expect(200);
@@ -264,10 +220,12 @@ describe('Customer ve Guest kimlik doğrulama (e2e)', () => {
       }
     });
 
-    it('token başka oturum türünde kullanılamaz', async () => {
+    it('misafir bağlantısı hesap kurulumunda kullanılamaz ve harcanmaz', async () => {
       const { token } = await guest();
-      await customerSession(token).expect(401);
-      await http().post('/auth/staff/sessions').send({ token }).expect(401);
+      await http()
+        .post('/auth/account/setup')
+        .send({ token, password: 'cok-guclu-parola-123' })
+        .expect(401);
       await openSession(token).expect(201);
     });
 
@@ -316,12 +274,7 @@ describe('Customer ve Guest kimlik doğrulama (e2e)', () => {
       const jwt = (await openSession(token).expect(201)).body.accessToken;
       const other = await seed.company();
       const signer = context.app.get(JwtService, { strict: false });
-      const payload = {
-        sub: ticket.id,
-        ticketId: ticket.id,
-        companyId: a.id,
-        type: 'guest',
-      };
+      const payload = body(jwt);
       await close(a.id, ticket.id, await seed.user(a.id));
       const code = async (value: string) =>
         (await probe(ticket.id, value).expect(401)).body.code;
@@ -390,53 +343,70 @@ describe('Customer ve Guest kimlik doğrulama (e2e)', () => {
     });
   });
 
-  describe('JWT ve personel', () => {
-    it('sahte, süresi dolmuş, değiştirilmiş ve tutarsız JWT 401', async () => {
-      const a = await seed.company();
-      const ticket = await seed.ticket(a.id, null);
+  describe('JWT ve eski giriş', () => {
+    it('sahte, süresi dolmuş, değiştirilmiş, sidsiz ve tutarsız JWT 401', async () => {
+      const { a, ticket, token: link } = await guest();
       const other = await seed.ticket((await seed.company()).id, null);
       const jwt = context.app.get(JwtService, { strict: false });
-      const payload = {
-        sub: ticket.id,
-        ticketId: ticket.id,
-        companyId: a.id,
-        type: 'guest',
-      };
-      const valid = await jwt.signAsync(payload);
+      const valid = (await openSession(link).expect(201)).body.accessToken;
+      const payload = body(valid);
       await probe(ticket.id, valid).expect(200);
-      const [head, , signature] = valid.split('.');
-      const body = Buffer.from(
+      const [head, , signature] = (valid as string).split('.');
+      const tampered = Buffer.from(
         JSON.stringify({ ...payload, ticketId: other.id }),
       ).toString('base64url');
       const invalid = [
-        `${head}.${body}.${signature}`,
+        `${head}.${tampered}.${signature}`,
         await new JwtService({ secret: 'x'.repeat(40) }).signAsync(payload),
         await jwt.signAsync(payload, { expiresIn: -10 }),
+        await jwt.signAsync({ ...payload, sid: undefined }),
         await jwt.signAsync({ ...payload, ticketId: other.id }),
         await jwt.signAsync({ ...payload, ticketId: undefined }),
         await jwt.signAsync({ ...payload, sub: other.id, ticketId: other.id }),
         await jwt.signAsync({ ...payload, type: 'customer' }),
+        await jwt.signAsync({ ...payload, companyId: a.founderId }),
       ];
       for (const token of invalid) await probe(ticket.id, token).expect(401);
     });
 
-    it('personel girişi çalışır; requester route personele kapalıdır', async () => {
+    it('sid taşımayan personel ve müşteri tokenı reddedilir', async () => {
+      const a = await seed.company();
+      const id = await addCustomer(a.id, 'c@x.com');
+      for (const [sub, type] of [
+        [a.founderId, 'staff'],
+        [id, 'customer'],
+      ] as const) {
+        const { sid, ...rest } = await seed.payload(sub, a.id, type);
+        await http()
+          .get('/me')
+          .set(await seed.sign({ ...rest, sid }))
+          .expect(200);
+        await http()
+          .get('/me')
+          .set(await seed.sign(rest))
+          .expect(401);
+      }
+    });
+
+    it('requester route personele kapalıdır', async () => {
       const a = await seed.company();
       const ticket = await seed.ticket(a.id, null);
-      await seed.user(a.id, 'EMPLOYEE', 'emp@x.com');
-      const token = await requestMail(
-        '/auth/staff/login-requests',
-        a.id,
-        'emp@x.com',
-      );
-      const res = await http()
-        .post('/auth/staff/sessions')
-        .send({ token })
-        .expect(201);
-      const staff = res.body.accessToken as string;
-      await http().get('/customers').set(bearer(staff)).expect(200);
-      await probe(ticket.id, staff).expect(403);
       await http().get(`/probe/tickets/${ticket.id}`).set(a.auth).expect(403);
+    });
+
+    it('eski personel ve müşteri giriş uçları yoktur', async () => {
+      for (const path of [
+        '/auth/staff/login-requests',
+        '/auth/customer/login-requests',
+        '/auth/staff/sessions',
+        '/auth/customer/sessions',
+      ]) {
+        await http().post(path).send({}).expect(404);
+      }
+      for (const type of ['staff', 'customer']) {
+        await http().post('/auth/refresh').send({ type }).expect(400);
+        await http().post('/auth/logout').send({ type }).expect(400);
+      }
     });
   });
 });

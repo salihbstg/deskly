@@ -306,10 +306,7 @@ describe('Ticket mesajları (e2e)', () => {
       let email = s.t.email;
       if (which === 'güncel müşteri adresi') {
         email = 'yeni@x.com';
-        await seed.sql('UPDATE customers SET email=$2 WHERE id=$1', [
-          s.customerId,
-          email,
-        ]);
+        await seed.rename(s.customerId, email);
       }
       await http()
         .post('/blocked-emails')

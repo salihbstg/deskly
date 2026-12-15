@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/sheet'
 import { useStaffPrincipal } from '@/features/auth/principal'
 import { SignOutButton } from '@/features/auth/sign-out-button'
+import { SwitchCompanyLink } from '@/features/auth/switch-company-link'
 import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
@@ -75,6 +76,7 @@ function StaffNav({ onNavigate }: { onNavigate?: () => void }) {
           <p className="truncate font-medium">{fullName}</p>
           <p className="truncate text-muted-foreground">{companyName}</p>
         </div>
+        <SwitchCompanyLink className="w-full justify-start" />
         <SignOutButton type="staff" className="w-full justify-start" />
       </div>
     </>

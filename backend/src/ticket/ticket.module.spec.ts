@@ -1,5 +1,6 @@
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { compileModule } from '../../test/utils/compile-module.js';
+import { Account } from '../security/entities/account.entity.js';
 import { Ticket } from './entities/ticket.entity.js';
 import { TicketMessage } from './entities/ticket-message.entity.js';
 import { TicketAttachment } from './entities/ticket-attachment.entity.js';
@@ -14,6 +15,7 @@ import { TicketModule } from './ticket.module.js';
 describe('TicketModule', () => {
   it('bağımsız başlar ve repository kayıtlarını sağlar', async () => {
     const moduleRef = await compileModule(TicketModule, [
+      Account,
       Company,
       User,
       Customer,

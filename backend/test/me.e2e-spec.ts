@@ -122,7 +122,7 @@ describe('GET /me (e2e)', () => {
 
   it('eksik, bozuk, sahte veya süresi dolmuş token 401 alır', async () => {
     const t = await tenant('A');
-    const payload = { sub: t.founderId, companyId: t.id, type: 'staff' };
+    const payload = await seed.payload(t.founderId, t.id);
     const forged = await new JwtService({ secret: 'x'.repeat(40) }).signAsync(
       payload,
     );

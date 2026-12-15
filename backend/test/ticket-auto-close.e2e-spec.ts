@@ -67,10 +67,15 @@ describe('Otomatik ticket kapanma (e2e)', () => {
   };
   const guest = (c: Company, ticketId: string) =>
     seed.sign({ sub: ticketId, ticketId, companyId: c.id, type: 'guest' });
-  const reply = async (c: Company, ticketId: string) =>
+  /** `auth` kilit beklenirken açılmasın diye önceden verilebilir. */
+  const reply = async (
+    c: Company,
+    ticketId: string,
+    auth?: { Authorization: string },
+  ) =>
     http()
       .post(`/my/tickets/${ticketId}/messages`)
-      .set(await guest(c, ticketId))
+      .set(auth ?? (await guest(c, ticketId)))
       .send({ content: 'devam' });
 
   const ticket = async (id: string) =>
@@ -298,6 +303,7 @@ describe('Otomatik ticket kapanma (e2e)', () => {
   it('kapanış sürerken gelen müşteri mesajı şirket kilidinde bekler ve 409 alır', async () => {
     const c = await company();
     const t = await expired(c);
+    const auth = await guest(c, t.id);
     // Kapanış, SYSTEM geçmiş kaydını yazarken (şirket ve ticket kilitliyken)
     // testin tuttuğu advisory lock'ta bekletilir.
     const gate = context.db.createQueryRunner();
@@ -317,7 +323,7 @@ describe('Otomatik ticket kapanma (e2e)', () => {
     try {
       closing = service.closeDue();
       await waitForLockWaiters(1);
-      message = Promise.resolve(reply(c, t.id));
+      message = Promise.resolve(reply(c, t.id, auth));
       await waitForLockWaiters(2);
     } finally {
       await gate.query('SELECT pg_advisory_unlock(4242)');
