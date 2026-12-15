@@ -7,7 +7,6 @@ import {
 } from './mail/mail-transport.js';
 import {
   customerMessageEmail,
-  loginEmail,
   newMessageEmail,
   ticketAccessEmail,
   ticketAssignedEmail,
@@ -24,15 +23,15 @@ describe('Email birimleri', () => {
     const { raw } = await new TokenService().issue(manager as never, {
       companyId: 'c',
       email: 'a@b.com',
-      purpose: VerificationPurpose.STAFF_LOGIN,
+      purpose: VerificationPurpose.TICKET_CREATION,
       ticketId: null,
     });
     const saved = manager.save.mock.calls[0][1];
     expect(saved.tokenHash).toBe(hashToken(raw));
     expect(JSON.stringify(saved)).not.toContain(raw);
     const ttl = saved.expiresAt.getTime() - Date.now();
-    expect(ttl).toBeGreaterThan(14 * 60_000);
-    expect(ttl).toBeLessThanOrEqual(15 * 60_000);
+    expect(ttl).toBeGreaterThan(29 * 60_000);
+    expect(ttl).toBeLessThanOrEqual(30 * 60_000);
   });
 
   it('EMAIL_TRANSPORT=resend değilse gerçek gönderim yapılmaz', () => {
@@ -62,13 +61,6 @@ describe('Email birimleri', () => {
     );
     send.mockResolvedValue({ error: { name: 'x', message: 'y' } });
     await expect(transport.send(message)).rejects.toThrow('Resend: x: y');
-  });
-
-  it('giriş bağlantısı tokenı URL fragment içinde taşır', () => {
-    const mail = loginEmail('a@b.com', 'https://app', 'staff', 'TOKEN');
-    expect(mail.text).toContain(
-      'https://app/auth/verify#type=staff&token=TOKEN',
-    );
   });
 
   it('talep açma bağlantısı şirket bağlamını ve tokenı fragment içinde taşır', () => {

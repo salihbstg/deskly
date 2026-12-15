@@ -184,7 +184,7 @@ describe('hesap sayfaları', () => {
     mockPost('/auth/account/sessions', () =>
       apiError(401, 'INVALID_CREDENTIALS'),
     )
-    renderApp('/account/login')
+    renderApp('/login')
 
     await fill({ 'E-posta': 'ada@ornek.com', Parola: PASSWORD }, 'Giriş yap')
 

@@ -1,25 +1,17 @@
 import { IsNull, MoreThan } from 'typeorm';
 import { SessionSubject } from './enums/session-subject.enum.js';
 
-export type SessionType = 'staff' | 'customer' | 'guest' | 'account';
+/** Refresh çerezi olan oturumlar; üyelik token'ları hesap oturumundan türer. */
+export type SessionType = 'guest' | 'account';
 
-export const SESSION_TYPES: SessionType[] = [
-  'staff',
-  'customer',
-  'guest',
-  'account',
-];
+export const SESSION_TYPES: SessionType[] = ['guest', 'account'];
 
 export const SESSION_SUBJECTS: Record<SessionType, SessionSubject> = {
-  staff: SessionSubject.STAFF,
-  customer: SessionSubject.CUSTOMER,
   guest: SessionSubject.GUEST,
   account: SessionSubject.ACCOUNT,
 };
 
 const SUBJECT_COLUMNS = {
-  staff: 'userId',
-  customer: 'customerId',
   guest: 'ticketId',
   account: 'accountId',
 } as const;

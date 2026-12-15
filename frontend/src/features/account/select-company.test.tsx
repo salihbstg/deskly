@@ -108,7 +108,7 @@ describe('şirket seçimi', () => {
 
   it('hesaptan açılan oturum hesapla yenilenir; üyelik kalkınca düşer', async () => {
     const calls = setup({ memberships: [acme], pending: [] })
-    sessionStore.set('staff', makeToken('staff'), true)
+    sessionStore.set('staff', makeToken('staff'))
 
     await refreshSession('staff')
     expect(calls.at(-1)).toMatchObject({ path: 'context' })
@@ -127,12 +127,12 @@ describe('şirket seçimi', () => {
 
   it('hesaptan çıkınca ondan açılan oturum da düşer', () => {
     signIn('account')
-    sessionStore.set('staff', makeToken('staff'), true)
-    signIn('customer')
+    sessionStore.set('staff', makeToken('staff'))
+    signIn('guest')
     sessionStore.signOut('account')
     expect(sessionStore.hint('staff')).toBeNull()
-    // Bağlantıyla açılmış oturum etkilenmez.
-    expect(sessionStore.hint('customer')).not.toBeNull()
+    // Misafir oturumu hesaba bağlı değildir.
+    expect(sessionStore.hint('guest')).not.toBeNull()
   })
 })
 

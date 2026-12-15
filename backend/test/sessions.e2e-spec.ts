@@ -1,18 +1,23 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
+import { hashPassword } from '../src/security/password.js';
 import { SessionService } from '../src/security/services/session.service.js';
 import { seeder } from './utils/seed.js';
 import { createTestApp } from './utils/test-app.js';
 
 type Context = Awaited<ReturnType<typeof createTestApp>>;
-type Type = 'staff' | 'customer' | 'guest';
+type Type = 'account' | 'guest';
+
+const PASSWORD = 'cok-guclu-parola-123';
 
 const DAY = 86_400;
 const APP_ORIGIN = 'https://deskly.example';
 const sha = (raw: string) => createHash('sha256').update(raw).digest('hex');
 const claims = (token: string) =>
   JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as {
+    sub: string;
+    type: string;
     sid: string;
     exp: number;
     iat: number;
@@ -22,6 +27,7 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
   let context: Context;
   let seed: ReturnType<typeof seeder>;
   let ips = 0;
+  let passwordHash: string;
 
   beforeAll(async () => {
     context = await createTestApp([], {
@@ -30,6 +36,7 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
       CORS_ORIGINS: 'https://panel.example',
     });
     seed = seeder(context);
+    passwordHash = await hashPassword(PASSWORD);
   }, 60_000);
 
   afterAll(async () => {
@@ -43,7 +50,10 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
     http().post(path).set('X-Forwarded-For', ip()).set(headers);
   const csrf = { 'X-Deskly-CSRF': '1' };
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
-  const me = (token: string) => http().get('/me').set(bearer(token));
+  const me = (token: string) =>
+    http()
+      .get(claims(token).type === 'account' ? '/auth/account/me' : '/me')
+      .set(bearer(token));
 
   const loginToken = async (
     companyId: string,
@@ -65,18 +75,45 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
   /** "ad=değer" bölümü. */
   const cookieOf = (res: request.Response) => setCookie(res)!.split(';')[0];
 
-  const PATHS = {
-    staff: '/auth/staff/sessions',
-    customer: '/auth/customer/sessions',
-    guest: '/auth/ticket-access-sessions',
+  /** Üyeliğin adresiyle parolalı hesap açar ve üyeliği bağlar. */
+  const withAccount = async (
+    table: 'users' | 'customers',
+    id: string,
+    email: string,
+  ) => {
+    await seed.sql(
+      `INSERT INTO accounts(email,password_hash,email_verified_at)
+       VALUES ($1,$2,now())`,
+      [email, passwordHash],
+    );
+    await seed.sql(
+      `UPDATE ${table} SET account_id=(SELECT id FROM accounts WHERE email=$2) WHERE id=$1`,
+      [id, email],
+    );
   };
-  const open = async (
-    type: Type,
-    token: string,
+  /**
+   * Hesap girişi ve üyelik bağlamı. `access` ve `cookie` hesap oturumunundur;
+   * `member` aynı oturumdan türeyen üyelik token'ıdır.
+   */
+  const signInAs = async (
+    email: string,
+    type: 'staff' | 'customer',
+    companyId: string,
     headers: Record<string, string> = csrf,
   ) => {
-    const res = await post(PATHS[type], headers).send({ token }).expect(201);
-    return { res, access: res.body.accessToken as string };
+    const res = await post('/auth/account/sessions', headers)
+      .send({ email, password: PASSWORD })
+      .expect(201);
+    const access = res.body.accessToken as string;
+    const chosen = await post('/auth/context', bearer(access))
+      .send({ type, companyId })
+      .expect(200);
+    return {
+      res,
+      access,
+      member: chosen.body.accessToken as string,
+      cookie: setCookie(res) && cookieOf(res),
+    };
   };
 
   const staff = async (companyId?: string) => {
@@ -84,11 +121,9 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
     const id = companyId ?? company!.id;
     const email = `s${randomUUID()}@x.com`;
     const userId = await seed.user(id, 'EMPLOYEE', email);
-    const signIn = async (headers?: Record<string, string>) => {
-      const token = await loginToken(id, email, 'STAFF_LOGIN');
-      const { res, access } = await open('staff', token, headers);
-      return { res, access, cookie: setCookie(res) && cookieOf(res) };
-    };
+    await withAccount('users', userId, email);
+    const signIn = (headers?: Record<string, string>) =>
+      signInAs(email, 'staff', id, headers);
     return { companyId: id, company, userId, email, signIn };
   };
 
@@ -99,11 +134,8 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
       `INSERT INTO customers(company_id,email,full_name) VALUES ($1,$2,'C') RETURNING id`,
       [company.id, email],
     );
-    const signIn = async () => {
-      const token = await loginToken(company.id, email, 'CUSTOMER_LOGIN');
-      const { res, access } = await open('customer', token);
-      return { access, cookie: cookieOf(res) };
-    };
+    await withAccount('customers', id, email);
+    const signIn = () => signInAs(email, 'customer', company.id);
     return { companyId: company.id, company, id: id as string, signIn };
   };
 
@@ -117,7 +149,10 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
       'TICKET_ACCESS',
       ticket.id,
     );
-    const { res, access } = await open('guest', token);
+    const res = await post('/auth/ticket-access-sessions', csrf)
+      .send({ token })
+      .expect(201);
+    const access = res.body.accessToken as string;
     return {
       companyId: id,
       ticketId: ticket.id,
@@ -129,7 +164,7 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
 
   const refresh = (
     cookie: string,
-    type: Type = 'staff',
+    type: Type = 'account',
     ticketId?: string,
     headers: Record<string, string> = csrf,
   ) =>
@@ -162,13 +197,13 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
       const { res, access, cookie } = await signIn();
 
       const header = setCookie(res)!;
-      expect(header).toMatch(/^deskly_rt_staff=[\w-]{43};/);
+      expect(header).toMatch(/^deskly_rt_account=[\w-]{43};/);
       for (const flag of [
         'HttpOnly',
         'Secure',
         'SameSite=Strict',
         'Path=/api/auth',
-        `Max-Age=${7 * DAY}`,
+        `Max-Age=${30 * DAY}`,
       ]) {
         expect(header).toContain(flag);
       }
@@ -262,9 +297,9 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
       const { signIn } = await staff();
       const { cookie } = await signIn();
 
-      await refresh(cookie!, 'staff', undefined, headers).expect(403);
+      await refresh(cookie!, 'account', undefined, headers).expect(403);
       await post('/auth/logout', { ...headers, Cookie: cookie! })
-        .send({ type: 'staff' })
+        .send({ type: 'account' })
         .expect(403);
       await refresh(cookie!).expect(200);
     });
@@ -279,7 +314,7 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
     ])('CSRF: %s kabul edilir', async (_, headers) => {
       const { signIn } = await staff();
       const { cookie } = await signIn();
-      await refresh(cookie!, 'staff', undefined, {
+      await refresh(cookie!, 'account', undefined, {
         ...csrf,
         ...headers,
       }).expect(200);
@@ -294,18 +329,17 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
     });
 
     it('çerezsiz, bilinmeyen veya geçersiz kapsamlı istek reddedilir', async () => {
-      await post('/auth/refresh', csrf).send({ type: 'staff' }).expect(401);
-      await refresh('deskly_rt_staff=uydurma').expect(401);
+      await post('/auth/refresh', csrf).send({ type: 'account' }).expect(401);
+      await refresh('deskly_rt_account=uydurma').expect(401);
       await post('/auth/refresh', csrf).send({ type: 'admin' }).expect(400);
       await post('/auth/refresh', csrf).send({ type: 'guest' }).expect(400);
     });
 
-    it('türler karışmaz: personel tokenı müşteri veya misafir sayılmaz', async () => {
+    it('türler karışmaz: hesap çerezi misafir oturumu sayılmaz', async () => {
       const { signIn } = await staff();
       const { cookie, access } = await signIn();
       const value = cookie!.split('=')[1];
 
-      await refresh(`deskly_rt_customer=${value}`, 'customer').expect(401);
       const other = randomUUID();
       await refresh(`deskly_rt_guest_${other}=${value}`, 'guest', other).expect(
         401,
@@ -313,6 +347,17 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
       // Yanlış türle deneme oturuma dokunmaz.
       expect((await session(access)).revoked_at).toBeNull();
       await refresh(cookie!).expect(200);
+    });
+
+    it('üyelik tokenı hesap oturumu iptal edilince geçmez', async () => {
+      const { signIn } = await staff();
+      const { cookie, access, member } = await signIn();
+      await me(member).expect(200);
+      await post('/auth/logout', { ...csrf, Cookie: cookie! })
+        .send({ type: 'account' })
+        .expect(204);
+      await me(member).expect(401);
+      await me(access).expect(401);
     });
   });
 
@@ -345,11 +390,11 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
     });
 
     it.each([
-      ['customer', 30, 90],
+      ['account', 30, 90],
       ['guest', 7, 30],
     ])('%s oturum süreleri', async (type, idle, absolute) => {
       const { access } =
-        type === 'guest' ? await guest() : await (await customer()).signIn();
+        type === 'guest' ? await guest() : await (await staff()).signIn();
       const row = await session(access);
       const days = (end: Date) =>
         Math.round((end.getTime() - row.last_used_at.getTime()) / DAY / 1000);
@@ -358,12 +403,12 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
     });
 
     it('süresi dolmuş access token TOKEN_EXPIRED verir, yenilenebilir', async () => {
-      const { signIn, userId, companyId } = await staff();
+      const { signIn } = await staff();
       const { cookie, access } = await signIn();
       const expired = await context.app
         .get(JwtService, { strict: false })
         .signAsync(
-          { sub: userId, companyId, type: 'staff', sid: claims(access).sid },
+          { sub: claims(access).sub, type: 'account', sid: claims(access).sid },
           { expiresIn: -10 },
         );
 
@@ -390,7 +435,11 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
   });
 
   describe('çıkış ve cihazlar', () => {
-    const logout = (cookie: string, type: Type = 'staff', ticketId?: string) =>
+    const logout = (
+      cookie: string,
+      type: Type = 'account',
+      ticketId?: string,
+    ) =>
       post('/auth/logout', { ...csrf, Cookie: cookie }).send({
         type,
         ticketId,
@@ -407,12 +456,12 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
       const { cookie, access } = await signIn();
 
       const res = await logout(cookie!).expect(204);
-      expect(setCookie(res)).toMatch(/^deskly_rt_staff=;.*Path=\/api\/auth/);
+      expect(setCookie(res)).toMatch(/^deskly_rt_account=;.*Path=\/api\/auth/);
       await me(access).expect(401);
       await refresh(cookie!).expect(401);
       // Tekrarlanan çıkış ve çerezsiz çıkış hata vermez.
       await logout(cookie!).expect(204);
-      await post('/auth/logout', csrf).send({ type: 'staff' }).expect(204);
+      await post('/auth/logout', csrf).send({ type: 'account' }).expect(204);
     });
 
     it('cihazlar listelenir; tek cihaz iptali diğerini etkilemez', async () => {
@@ -453,7 +502,7 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
       const other = await colleague.signIn();
 
       const res = await revoke(a.access).expect(204);
-      expect(setCookie(res)).toMatch(/^deskly_rt_staff=;/);
+      expect(setCookie(res)).toMatch(/^deskly_rt_account=;/);
       for (const closed of [a, b]) {
         await me(closed.access).expect(401);
         await refresh(closed.cookie!).expect(401);
@@ -497,42 +546,42 @@ describe('Sunucu taraflı oturumlar (e2e)', () => {
   });
 
   describe('erişim kaybı', () => {
-    it('pasifleştirme oturumları iptal eder; etkinleştirme diriltmez', async () => {
+    it('pasifleştirme üyeliği hemen kapatır; hesap oturumu sürer', async () => {
       const target = await staff();
-      const { cookie, access } = await target.signIn();
+      const { cookie, member } = await target.signIn();
       const auth = target.company!.auth;
       const url = `/users/${target.userId}`;
 
       await http().delete(url).set(auth).expect(204);
-      await me(access).expect(401);
-      await refresh(cookie!).expect(401);
+      await me(member).expect(401);
+      const { body } = await refresh(cookie!).expect(200);
+      await post('/auth/context', bearer(body.accessToken))
+        .send({ type: 'staff', companyId: target.companyId })
+        .expect(404);
 
-      const on = await http().post(`${url}/activate`).set(auth);
-      expect(on.status).toBeLessThan(300);
-      await me(access).expect(401);
-      await refresh(cookie!).expect(401);
-      expect((await session(access)).revoke_reason).toBe('DEACTIVATED');
+      await http().post(`${url}/activate`).set(auth).expect(200);
+      await me(member).expect(200);
     });
 
-    it('şirket pasifken yenileme reddedilir', async () => {
+    it('şirket pasifken üyelik tokenı geçmez', async () => {
       const target = await staff();
-      const { cookie } = await target.signIn();
+      const { member } = await target.signIn();
       await seed.sql('UPDATE companies SET is_active=false WHERE id=$1', [
         target.companyId,
       ]);
-      await refresh(cookie!).expect(401);
+      await me(member).expect(401);
     });
 
     it.each(['session_version = session_version + 1', 'is_active = false'])(
-      'müşteri %s olunca access ve refresh geçmez',
+      'müşteri %s olunca üyelik tokenı geçmez',
       async (change) => {
         const client = await customer();
-        const { cookie, access } = await client.signIn();
+        const { member } = await client.signIn();
+        await me(member).expect(200);
         await seed.sql(`UPDATE customers SET ${change} WHERE id=$1`, [
           client.id,
         ]);
-        await me(access).expect(401);
-        await refresh(cookie, 'customer').expect(401);
+        await me(member).expect(401);
       },
     );
   });

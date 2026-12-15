@@ -7,10 +7,7 @@ import { VerificationPurpose } from '../enums/verification-purpose.enum.js';
 
 export const TOKEN_TTL_MS: Record<VerificationPurpose, number> = {
   TICKET_CREATION: 30 * 60_000,
-  CUSTOMER_REGISTRATION: 30 * 60_000,
   TICKET_ACCESS: 7 * 24 * 60 * 60_000,
-  STAFF_LOGIN: 15 * 60_000,
-  CUSTOMER_LOGIN: 15 * 60_000,
   EMAIL_CHANGE: 24 * 60 * 60_000,
   ACCOUNT_SETUP: 30 * 60_000,
   PASSWORD_RESET: 30 * 60_000,

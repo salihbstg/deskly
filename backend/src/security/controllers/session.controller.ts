@@ -25,24 +25,18 @@ import {
   Roles,
 } from '../decorators/auth.decorators.js';
 import { SessionScopeDto } from '../dto/auth.dto.js';
-import {
-  type SessionOwner,
-  SessionService,
-} from '../services/session.service.js';
+import type { AccountContext, AuthContext } from '../auth.types.js';
+import { SessionService } from '../services/session.service.js';
 import { cookieName, SessionCookies } from '../session-cookies.js';
 
-/** Cihaz listesi hesaplara özeldir; misafirin hesabı yoktur. */
-const accountOnly = (
-  auth: SessionOwner & { sessionId?: string; accountId?: string },
-): SessionOwner & { sessionId?: string } => {
+/** Cihazlar hesap oturumlarıdır; misafirin hesabı yoktur. */
+const accountOf = (auth: Caller): AccountContext & { sessionId?: string } => {
   if (auth.type === 'guest') throw new ForbiddenException();
-  // Hesaptan türeyen token'da cihazlar hesap oturumlarıdır.
-  if (auth.type !== 'account' && auth.accountId) {
-    const { accountId: id, sessionId } = auth;
-    return { type: 'account', id, sessionId };
-  }
-  return auth;
+  const id = auth.type === 'account' ? auth.id : auth.accountId!;
+  return { type: 'account', id, sessionId: auth.sessionId };
 };
+
+type Caller = (AuthContext | AccountContext) & { sessionId?: string };
 
 @UseGuards(RateLimitGuard)
 @Controller('auth')
@@ -97,8 +91,8 @@ export class SessionController {
   @Roles(UserRole.FOUNDER, UserRole.EMPLOYEE)
   @Requesters()
   @Accounts()
-  list(@CurrentAuth() auth: SessionOwner) {
-    return this.sessions.list(accountOnly(auth));
+  list(@CurrentAuth() auth: Caller) {
+    return this.sessions.list(accountOf(auth));
   }
 
   @Delete('sessions/:id')
@@ -107,14 +101,13 @@ export class SessionController {
   @Accounts()
   @HttpCode(HttpStatus.NO_CONTENT)
   async revoke(
-    @CurrentAuth() auth: SessionOwner & { sessionId?: string },
+    @CurrentAuth() auth: Caller,
     @Param('id', ParseUUIDPipe) id: string,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    const owner = accountOnly(auth);
-    await this.sessions.revoke(owner, id);
+    await this.sessions.revoke(accountOf(auth), id);
     if (id === auth.sessionId) {
-      this.cookies.clear(res, cookieName(owner.type));
+      this.cookies.clear(res, cookieName('account'));
     }
   }
 
@@ -125,13 +118,10 @@ export class SessionController {
   @Accounts()
   @HttpCode(HttpStatus.NO_CONTENT)
   async revokeAll(
-    @CurrentAuth() auth: SessionOwner,
+    @CurrentAuth() auth: Caller,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    const owner = accountOnly(auth);
-    await this.sessions.revokeAll(owner);
-    // Bağlantıyla açılmış üyelik oturumları da kapanır.
-    if (owner !== auth) await this.sessions.revokeAll(auth);
-    this.cookies.clear(res, cookieName(owner.type));
+    await this.sessions.revokeAll(accountOf(auth));
+    this.cookies.clear(res, cookieName('account'));
   }
 }

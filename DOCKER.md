@@ -147,6 +147,14 @@ Bildirimden talebe dönüş (`AddAccountLinkTarget`): `email_notifications` ve
 ve frontend birlikte güncellenmelidir. Geri dönüşte yeni imajla `migration:revert`
 edilir; bekleyen bağlantılar çalışmaya devam eder, yalnızca hedef talebi unutur.
 
+Eski girişin kaldırılması (`RemoveLegacyLogin`): personel ve müşteri
+`auth_sessions` kayıtlarını, eski giriş e-postası ve token kayıtlarını ve enum
+değerlerini siler; `email_notifications` ve `email_verifications` kısa süre
+kilitlenir. Silinen kayıtlar geri gelmez, **önce yedek alın**. Backend ve
+frontend birlikte güncellenmelidir. Herkes hesap açıp üyeliğini onaylayarak
+girer. Geri dönüşte yeni imajla `migration:revert` edilir (yalnızca enum
+değerleri geri gelir), sonra eski imajlar başlatılır.
+
 PostgreSQL ana sürümünü (`17`) yalnızca etiketi değiştirerek yükseltmeyin;
 yedekle–geri yükle gerekir.
 

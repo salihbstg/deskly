@@ -69,15 +69,11 @@ describe('Müşteri e-posta değişikliği (e2e)', () => {
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
   const login = async (companyId: string, email: string) => {
-    await seed.sql(
-      `INSERT INTO email_notifications(company_id,type,recipient_email)
-       VALUES ($1,'CUSTOMER_LOGIN',$2)`,
+    const [{ id }] = await seed.sql(
+      'SELECT id FROM customers WHERE company_id=$1 AND email=$2',
       [companyId, email],
     );
-    const res = await post('/auth/customer/sessions', {
-      token: await tokenFor(email),
-    }).expect(201);
-    return bearer(res.body.accessToken);
+    return seed.bearer(id, companyId, 'customer');
   };
   const guestToken = async (companyId: string, email: string) => {
     await context.app

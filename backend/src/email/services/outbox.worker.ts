@@ -22,7 +22,6 @@ import {
   accountSetupEmail,
   customerMessageEmail,
   emailChangeEmail,
-  loginEmail,
   newMessageEmail,
   passwordResetEmail,
   type RequesterTarget,
@@ -58,22 +57,11 @@ const ticketRef = ({ companyId, ticketId }: MailContext) => ({
   ticketId: ticketId!,
 });
 
-// Yalnızca burada tanımlı tipler işlenir (REGISTRATION_VERIFICATION henüz
-// üretilmiyor). Her turda token'lı giriş/doğrulama e-postaları önce alınır;
+// Yalnızca burada tanımlı tipler işlenir. Her turda token'lı hesap/doğrulama e-postaları önce alınır;
 // diğer bildirimler bekliyorsa onlara en az RESERVED_SLOTS yer kalır, boş kalan
 // yerleri öncelikli kayıtlar doldurur.
 // Teslim en az bir kezdir: gönderimden sonra çökme mükerrer e-posta doğurabilir.
 const HANDLERS = {
-  [NotificationType.STAFF_LOGIN]: {
-    purpose: VerificationPurpose.STAFF_LOGIN,
-    mail: (to: string, url: string, token: string) =>
-      loginEmail(to, url, 'staff', token),
-  },
-  [NotificationType.CUSTOMER_LOGIN]: {
-    purpose: VerificationPurpose.CUSTOMER_LOGIN,
-    mail: (to: string, url: string, token: string) =>
-      loginEmail(to, url, 'customer', token),
-  },
   [NotificationType.TICKET_ACCESS_LINK]: {
     purpose: VerificationPurpose.TICKET_ACCESS,
     mail: (to: string, url: string, token: string, context: MailContext) =>

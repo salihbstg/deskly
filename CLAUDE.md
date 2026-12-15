@@ -35,10 +35,12 @@ Aşama aşama ilerlenir: yalnızca istenen aşama uygulanır, bitince rapor veri
 | A3 | Doğrulanmış hesapla şirket kaydı (`users.account_id`); doğrulanmadan şirket açılamaz | A2 | Tamamlandı, Docker + tarayıcıda doğrulandı, onaylandı (2026-12-15) |
 | A4 | Üyelik onayı (`customers.account_id`), merkezi giriş, şirket seçimi, müşteri üyeliği iptali (yalnızca o şirket), hesap e-postası değiştirme | A3 | Tamamlandı, Docker + tarayıcıda doğrulandı, onaylandı (2026-12-15) |
 | A5 | Bildirimden girişten sonra aynı ticket'a dönüş | A4 | Tamamlandı, Docker + tarayıcıda doğrulandı, onaylandı (2026-12-15) |
-| A6 | Personel/müşteri magic link girişini kaldırma, `sid` zorunlu; misafir bağlantıları kalır | A5 + geçiş süresi | Başlamadı |
+| A6 | Personel/müşteri magic link girişini kaldırma, `sid` zorunlu; misafir bağlantıları kalır | A5 | Uygulandı, Docker + tarayıcıda doğrulandı; onay bekliyor (2026-12-15) |
 
 ### Bilinen eksikler
-- Access token'da `sid` A6'ya kadar isteğe bağlı (yeni girişlerin hepsi `sid` taşır).
+- `auth_sessions.user_id`/`customer_id` sütunları ve `STAFF`/`CUSTOMER` özne türleri artık yazılmaz, şemada duruyor.
+- Personel pasifleştirilip yeniden etkinleştirilirse açık hesap oturumu üyeliğe tekrar erişir.
+- Yeni çalışana veya müşteriye hesap daveti gönderilmez; kişi hesabını kendisi açıp üyeliği onaylar.
 - Refresh yanıtı kaybolup 10 sn sonra tekrar denenirse oturum düşer; bu süre içinde çalınmış eski token bir access token alabilir.
 - Rate limit bellek içi (tek backend örneği).
 - Hesap girişi adres başına 15 dk'da 10 denemeyle sınırlı: başkası bu hakkı tüketip kişiyi geçici olarak kilitleyebilir.
@@ -46,7 +48,7 @@ Aşama aşama ilerlenir: yalnızca istenen aşama uygulanır, bitince rapor veri
 - Onay ekranında reddedilen üyelik arayüzden geri alınamaz; şirket adresi değiştirirse yeniden sorulur.
 - Hesap e-postası değişince eski adrese uyarı gönderilmez.
 - Hesaptan açılan panelden çıkış, o tarayıcıdaki hesap oturumunu ve diğer paneli de kapatır. Tarayıcı başına aynı anda tek personel ve tek müşteri bağlamı vardır (sekmeler paylaşır).
-- A3 öncesi kurucular ve mevcut kullanıcılar üyeliklerini hesap açıp onaylayarak bağlar; o zamana kadar yalnızca e-posta bağlantısıyla girer (arayüzde yalnızca eski şirket giriş adresinden veya bildirimdeki talep bağlantısından ulaşılır).
+- Hesabı olmayan mevcut kullanıcılar hesap açıp üyeliklerini onaylamadan panele giremez.
 - HTTPS yalnızca kendinden imzalı sertifikalı TLS proxy ile, veritabanı yükseltmesi yalnızca sentetik veriyle doğrulandı. Gerçek sertifika, gerçek Resend teslimi ve production verisi denenmedi; Safari/Firefox denenmedi.
 - Kapatılan müşteri üyeliği misafir erişim bağlantılarını etkilemez (mevcut davranış).
 - Bildirim hedefi tarayıcıda 1 saat saklanır; süre dolarsa giriş sonrası şirket seçimine düşülür. Bu süre içinde hedefin üyeliğine sahip hesapla şirket seçimi açılırsa talep doğrudan açılır.

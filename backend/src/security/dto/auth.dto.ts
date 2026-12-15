@@ -11,6 +11,7 @@ import {
 import { toNormalizedEmail } from '../../common/normalize-email.js';
 import { SESSION_TYPES, type SessionType } from '../session-scope.js';
 
+/** Şirket ve adresle istenen misafir bağlantıları. */
 export class LoginRequestDto {
   @IsUUID(undefined, { message: 'companyId geçerli bir UUID olmalıdır.' })
   companyId: string;

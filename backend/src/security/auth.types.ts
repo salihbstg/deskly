@@ -1,6 +1,6 @@
 import { UserRole } from '../user/enums/user-role.enum.js';
 
-/** `accountId` doluysa token hesap oturumundan türetilmiştir. */
+/** Personel ve müşteride `accountId`, token'ın türediği hesaptır. */
 export type AuthContext = { accountId?: string } & (
   | { type: 'staff'; id: string; companyId: string; role: UserRole }
   | { type: 'customer'; id: string; companyId: string }
@@ -10,15 +10,15 @@ export type AuthContext = { accountId?: string } & (
 
 export type RequesterContext = Exclude<AuthContext, { type: 'staff' }>;
 
-/** Hesap (personel veya müşteri) oturumu. */
+/** Hesap oturumundan seçilen üyelik için verilen token. */
 export interface JwtPayload {
   sub: string;
   companyId: string;
   type: 'staff' | 'customer';
   /** Müşteri oturum sürümü; yoksa 0 sayılır. */
   ver?: number;
-  /** Sunucudaki oturum; iptal edilirse token da geçmez. */
-  sid?: string;
+  /** Sunucudaki hesap oturumu; iptal edilirse token da geçmez. */
+  sid: string;
 }
 
 export interface GuestJwtPayload {
@@ -28,7 +28,7 @@ export interface GuestJwtPayload {
   ticketId: string;
   /** Ticket erişim sürümü; yoksa 0 sayılır. */
   ver?: number;
-  sid?: string;
+  sid: string;
 }
 
 /** Sistem genelindeki hesap; şirkete ait hiçbir veriye erişim vermez. */

@@ -11,6 +11,7 @@ import {
   makeToken,
   mockMe,
   principals,
+  reloadedMember,
   signIn,
 } from '@/test/session'
 import { mockRequester } from '@/test/requester'
@@ -127,19 +128,13 @@ describe('oturum ve guard', () => {
     )
   })
 
-  it('sayfa yenilenince oturum sessizce geri alınır', async () => {
-    localStorage.setItem(hintKey('staff'), 'u1:u1')
-    const accessToken = makeToken('staff')
-    server.use(
-      http.post('*/api/auth/refresh', () =>
-        Response.json({ accessToken, tokenType: 'Bearer' }),
-      ),
-    )
+  it('sayfa yenilenince üyelik hesap oturumundan sessizce geri alınır', async () => {
+    reloadedMember('staff')
     const authorizations = mockMe(json(principals.staff()))
     renderApp('/app')
 
     expect(await heading('Genel Bakış')).toBeInTheDocument()
-    expect(authorizations).toEqual([`Bearer ${accessToken}`])
+    expect(authorizations).toEqual([`Bearer ${makeToken('staff')}`])
   })
 
   it('sunucuda oturum kalmamışsa istek göndermeden girişe yönlendirir', async () => {
@@ -155,17 +150,14 @@ describe('oturum ve guard', () => {
   })
 
   it('yenileme geçici olarak başarısızsa oturum kalır ve tekrar denenir', async () => {
-    localStorage.setItem(hintKey('staff'), 'u1:u1')
     let failing = true
-    server.use(
-      http.post('*/api/auth/refresh', () =>
-        failing
-          ? apiError(503, 'SERVICE_UNAVAILABLE')
-          : Response.json({
-              accessToken: makeToken('staff'),
-              tokenType: 'Bearer',
-            }),
-      ),
+    reloadedMember('staff', () =>
+      failing
+        ? apiError(503, 'SERVICE_UNAVAILABLE')
+        : Response.json({
+            accessToken: makeToken('staff'),
+            tokenType: 'Bearer',
+          }),
     )
     mockMe(json(principals.staff()))
     renderApp('/app')
@@ -207,7 +199,7 @@ describe('oturum ve guard', () => {
 
   it('çıkış yalnızca ilgili token\'ı siler ve returnTo bırakmaz', async () => {
     signIn('staff')
-    const customer = signIn('customer')
+    const guest = signIn('guest')
     mockMe(json(principals.staff()))
     const router = renderApp('/app/account')
     await heading('Hesabım')
@@ -217,7 +209,7 @@ describe('oturum ve guard', () => {
     expect(await heading('Giriş yap')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/login')
     expect(sessionStore.peek('staff')).toBeNull()
-    expect(sessionStore.peek('customer')).toBe(customer)
+    expect(sessionStore.peek('guest')).toBe(guest)
     expect(savedPath('staff')).toBeUndefined()
   })
 

@@ -111,7 +111,7 @@ dosyalar sahipsiz görünür; eşiklerin altında kalan sayıdaysa **silinirler*
   - `500` döner: aktif Employee varken ticket açma, manuel devir/üstlenme,
     açık ticket'ı devralınacak Employee'yi pasifleştirme veya Founder yapma,
     ticket beklerken yeni Employee ekleme.
-  - Outbox turu tümden başarısız olur: giriş bağlantıları dahil **hiçbir
+  - Outbox turu tümden başarısız olur: erişim ve doğrulama bağlantıları dahil **hiçbir
     e-posta gitmez** (istek yine `202` döner, kayıtlar `PENDING` bekler).
   - Çalışmaya devam eder: aktif Employee yokken ticket açma, durum değiştirme,
     mesaj yazma, atanabilir listesi.

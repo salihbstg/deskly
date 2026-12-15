@@ -5,7 +5,7 @@ Deskly, çok kiracılı (multi-tenant) bir müşteri destek (ticket) SaaS'ının
 ## 1. Özellikler
 
 - Şirket bazlı tenant izolasyonu; her sorgu oturumdaki `companyId` ile sınırlanır.
-- Parolasız giriş: personel ve müşteri için tek kullanımlık, süreli e-posta bağlantıları.
+- Merkezi giriş: e-posta ve parolayla tek hesap; şirket üyeliği kişinin onayıyla bağlanır.
 - Misafir (guest) ticket erişimi: e-posta doğrulamalı ticket açma ve tek ticket'a özel erişim oturumu.
 - Ticket yaşam döngüsü: `OPEN`, `IN_PROGRESS`, `RESOLVED`, `CLOSED`; otomatik kapanma.
 - Ticket atama, devir ve atama geçmişi.
@@ -197,15 +197,15 @@ Başlıca endpoint grupları (controller'lardan): `/auth/*` (giriş ve erişim b
 
 ## 12. Authentication ve tenant izolasyonu
 
-- **Access token:** HS256, `JWT_SECRET` ile imzalanır, 15 dakika geçerlidir. İçeriği: `sub`, `companyId`, `type` (`staff`, `customer` veya `guest`), `sid` (oturum); misafir token'ında ayrıca `ticketId`.
-- **Oturum:** `auth_sessions` kaydı; iptal edilince veya süresi dolunca access token da geçmez. Süreler (kullanılmadan / en fazla): personel 7/30, müşteri 30/90, misafir 7/30 gün.
-- **Refresh token:** `HttpOnly; Secure; SameSite=Strict` çerez (`deskly_rt_staff`, `deskly_rt_customer`, `deskly_rt_guest_{ticketId}`), veritabanında yalnızca SHA-256 özeti. Her yenilemede değişir; 10 saniyelik toleranstan sonra eskisi yeniden gelirse oturum iptal edilir.
+- **Access token:** HS256, `JWT_SECRET` ile imzalanır, 15 dakika geçerlidir. İçeriği: `sub`, `companyId`, `type` (`staff`, `customer` veya `guest`), `sid` (oturum, zorunlu); misafir token'ında ayrıca `ticketId`.
+- **Oturum:** `auth_sessions` kaydı; iptal edilince veya süresi dolunca access token da geçmez. Refresh oturumu yalnızca hesap (30/90 gün) ve misafir (7/30) içindir; personel (7/30) ve müşteri (30/90) süreleri hesap oturumundan üyelik token'ı alınırken uygulanır.
+- **Refresh token:** `HttpOnly; Secure; SameSite=Strict` çerez (`deskly_rt_account`, `deskly_rt_guest_{ticketId}`), veritabanında yalnızca SHA-256 özeti. Her yenilemede değişir; 10 saniyelik toleranstan sonra eskisi yeniden gelirse oturum iptal edilir.
 - **CSRF:** `/auth/refresh` ve `/auth/logout` `X-Deskly-CSRF: 1` başlığı ister; `Origin` varsa aynı origin, `APP_URL` veya `CORS_ORIGINS` olmalıdır. Giriş uçları bu denetimi geçmeyen isteğe çerez yazmaz.
 - **Doğrulama:** `AuthGuard` her istekte imzayı ve süreyi doğrular; ardından şirketin aktifliğini ve hesabın (personel, müşteri) veya ticket'ın hâlâ geçerli olduğunu veritabanından kontrol eder. Personel rolü token'dan değil veritabanından okunur.
 - **Tenant izolasyonu:** `companyId` yalnızca imzalı token'dan alınır; istemcinin gönderdiği `x-company-id` gibi başlıklar ve query parametreleri yok sayılır. Her sorgu bu değerle sınırlanır.
-- **Parolasız giriş:** `POST /auth/{staff|customer}/login-requests` bağlantı gönderir; `POST /auth/{staff|customer}/sessions` tek kullanımlık token'ı tüketip JWT üretir. Yanıtlar hesabın varlığını ifşa etmez.
+- **Giriş:** `POST /auth/account/sessions` hesap oturumu açar; `POST /auth/context` seçilen üyelik için personel veya müşteri token'ı verir.
 - **Misafir erişimi:** `POST /auth/ticket-access-requests` ile gönderilen bağlantı, yalnızca o adrese ait açık ticket'ı kapsar.
-- **Oturum geçersizleme:** müşteri ve misafir token'ları `ver` alanı ile (müşteri `session_version`, ticket `access_version`) doğrulanır; e-posta değişikliğinde eski oturumlar düşer. Personel pasifleştirilince oturumları iptal edilir; yeniden etkinleştirme diriltmez.
+- **Oturum geçersizleme:** müşteri ve misafir token'ları `ver` alanı ile (müşteri `session_version`, ticket `access_version`) doğrulanır; e-posta değişikliğinde eski oturumlar düşer. Pasif üyelik veya şirketin token'ı hemen reddedilir; hesap oturumu açık kalır.
 - **Rate limit:** giriş ve bağlantı uçları, istek başına ve adres başına sınırlıdır. Sınır bellek içi (`Map`) tutulur; birden fazla süreçte çalışırken her süreç kendi sayacını tutar (bkz. [OPERATIONS.md](OPERATIONS.md#reverse-proxy-ve-rate-limit)).
 
 ## 13. Cloudinary dosya yükleme yapılandırması

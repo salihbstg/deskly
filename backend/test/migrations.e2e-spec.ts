@@ -25,6 +25,8 @@ describe('Migration zinciri (PostgreSQL)', () => {
     const [{ id }] = await db.query(
       `INSERT INTO companies(name) VALUES ('a') RETURNING id`,
     );
+    // Eski giriş türleri yalnızca son migration geri alınınca vardır.
+    await db.undoLastMigration();
     await db.query(
       `INSERT INTO email_notifications(company_id,recipient_email,type) VALUES ($1,'a@b.com','STAFF_LOGIN')`,
       [id],
@@ -75,6 +77,8 @@ describe('Migration zinciri (PostgreSQL)', () => {
     const [{ id }] = await db.query(
       `INSERT INTO companies(name) VALUES ('e') RETURNING id`,
     );
+    // Eski giriş türleri yalnızca son migration geri alınınca vardır.
+    await db.undoLastMigration();
     await db.query(
       `INSERT INTO email_notifications(company_id,recipient_email,type)
        VALUES ($1,'a@b.com','EMAIL_CHANGE'), ($1,'a@b.com','CUSTOMER_LOGIN')`,
@@ -105,7 +109,8 @@ describe('Migration zinciri (PostgreSQL)', () => {
       { kind: 'CUSTOMER_LOGIN' },
     ]);
     await db.runMigrations();
-    expect(await rows()).toHaveLength(2);
+    // Son migration eski giriş kayıtlarını siler.
+    expect(await rows()).toEqual([]);
     expect(await schemaDiff()).toEqual([]);
   });
 
@@ -114,6 +119,8 @@ describe('Migration zinciri (PostgreSQL)', () => {
     const [{ id }] = await db.query(
       `INSERT INTO companies(name) VALUES ('h') RETURNING id`,
     );
+    // Eski giriş türleri yalnızca son migration geri alınınca vardır.
+    await db.undoLastMigration();
     const [{ id: userId }] = await db.query(
       `INSERT INTO users(company_id,full_name,email,role)
        VALUES ($1,'Ada','ada@h.com','FOUNDER') RETURNING id`,
@@ -206,6 +213,7 @@ describe('Migration zinciri (PostgreSQL)', () => {
     await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
+    await db.undoLastMigration();
     expect(
       await db.query('SELECT * FROM users WHERE company_id=$1', [id]),
     ).toEqual([expect.not.objectContaining({ account_id: expect.anything() })]);
@@ -244,6 +252,7 @@ describe('Migration zinciri (PostgreSQL)', () => {
 
     await db.undoLastMigration();
     await db.undoLastMigration();
+    await db.undoLastMigration();
     expect(
       await db.query('SELECT * FROM customers WHERE company_id=$1', [id]),
     ).toEqual([expect.not.objectContaining({ account_id: expect.anything() })]);
@@ -256,6 +265,42 @@ describe('Migration zinciri (PostgreSQL)', () => {
         id,
       ]),
     ).toEqual([{ account_id: null }]);
+    expect(await schemaDiff()).toEqual([]);
+  });
+
+  it('eski giriş kaldırılırken yalnızca eski kayıtlar silinir', async () => {
+    const db = database.dataSource;
+    await db.undoLastMigration();
+    const [{ id }] = await db.query(
+      `INSERT INTO companies(name) VALUES ('l') RETURNING id`,
+    );
+    const [{ id: userId }] = await db.query(
+      `INSERT INTO users(company_id,full_name,email,role)
+       VALUES ($1,'L','l@h.com','FOUNDER') RETURNING id`,
+      [id],
+    );
+    const [{ id: accountId }] = await db.query(
+      `INSERT INTO accounts(email,password_hash,email_verified_at)
+       VALUES ('l@h.com','x',now()) RETURNING id`,
+    );
+    await db.query(
+      `INSERT INTO auth_sessions(subject_type,company_id,user_id,account_id,last_used_at,idle_expires_at,absolute_expires_at)
+       VALUES ('STAFF',$1,$2,NULL,now(),now(),now()), ('ACCOUNT',NULL,NULL,$3,now(),now(),now())`,
+      [id, userId, accountId],
+    );
+    await db.query(
+      `INSERT INTO email_notifications(company_id,recipient_email,type)
+       VALUES ($1,'l@h.com','STAFF_LOGIN'), ($1,'l@h.com','EMAIL_CHANGE')`,
+      [id],
+    );
+    await db.runMigrations();
+    expect(
+      await db.query(
+        `SELECT subject_type::text AS kind FROM auth_sessions WHERE account_id=$2 OR company_id=$1
+         UNION ALL SELECT type::text FROM email_notifications WHERE company_id=$1`,
+        [id, accountId],
+      ),
+    ).toEqual([{ kind: 'ACCOUNT' }, { kind: 'EMAIL_CHANGE' }]);
     expect(await schemaDiff()).toEqual([]);
   });
 

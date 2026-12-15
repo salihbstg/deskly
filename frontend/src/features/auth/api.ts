@@ -5,7 +5,6 @@ import type { TicketTarget } from './return-to'
 import { SESSION_REQUEST } from './session-refresh'
 import { sessionStore } from './session-store'
 import type {
-  CompanySessionType,
   DeviceSession,
   Membership,
   Memberships,
@@ -15,15 +14,7 @@ import type {
   SessionType,
 } from './types'
 
-const SESSION_PATHS: Record<CompanySessionType, string> = {
-  staff: '/auth/staff/sessions',
-  customer: '/auth/customer/sessions',
-  guest: '/auth/ticket-access-sessions',
-}
-
 const LINK_REQUEST_PATHS = {
-  staff: '/auth/staff/login-requests',
-  customer: '/auth/customer/login-requests',
   access: '/auth/ticket-access-requests',
   verify: '/auth/ticket-verification-requests',
 }
@@ -35,8 +26,12 @@ export const requestLink = (kind: LinkKind, companyId: string, email: string) =>
   api.post<{ message: string }>(LINK_REQUEST_PATHS[kind], { companyId, email })
 
 /** E-posta bağlantısındaki tek kullanımlık token'ı tüketir. */
-export const createSession = (type: CompanySessionType, token: string) =>
-  api.post<SessionResponse>(SESSION_PATHS[type], { token }, SESSION_REQUEST)
+export const createGuestSession = (token: string) =>
+  api.post<SessionResponse>(
+    '/auth/ticket-access-sessions',
+    { token },
+    SESSION_REQUEST,
+  )
 
 /** Başarıda 204 döner. */
 export const confirmEmailChange = (token: string) =>
@@ -133,7 +128,7 @@ export async function enterContext(type: MembershipType, companyId: string) {
     '/auth/context',
     { type, companyId },
   )
-  sessionStore.set(type, accessToken, true)
+  sessionStore.set(type, accessToken)
 }
 
 /** 202 döner; adres ancak yeni adresteki bağlantıyla değişir. */

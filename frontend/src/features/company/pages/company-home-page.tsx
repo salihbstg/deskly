@@ -24,10 +24,7 @@ export function CompanyHomePage() {
               </>
             )}
             <Button asChild variant="outline">
-              <Link to={`${base}/login`}>Müşteri girişi</Link>
-            </Button>
-            <Button asChild variant="link">
-              <Link to={`${base}/staff-login`}>Personel girişi</Link>
+              <Link to="/login">Giriş yap</Link>
             </Button>
           </nav>
         ) : (

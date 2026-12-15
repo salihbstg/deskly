@@ -38,8 +38,17 @@ describe('Outbox gönderim anı kontrolleri (e2e)', () => {
     await enqueue(active.id, 'TICKET_VERIFICATION', blocked);
     await enqueue(active.id, 'TICKET_VERIFICATION', 'acik@x.com');
     // Engel yalnızca yeni ticket doğrulamasını durdurur.
-    await enqueue(active.id, 'CUSTOMER_LOGIN', blocked);
-    await enqueue(inactive.id, 'STAFF_LOGIN', 'pasif@x.com');
+    const { id: ticket, email: requester } = await seed.ticket(active.id, null);
+    await seed.sql(
+      'INSERT INTO blocked_emails(company_id,email,blocked_by_id) VALUES ($1,$2,$3)',
+      [active.id, requester, active.founderId],
+    );
+    await seed.sql(
+      `INSERT INTO email_notifications(company_id,type,recipient_email,ticket_id)
+       VALUES ($1,'TICKET_ACCESS_LINK',$2,$3)`,
+      [active.id, requester, ticket],
+    );
+    await enqueue(inactive.id, 'EMAIL_CHANGE', 'pasif@x.com');
     await seed.sql('UPDATE companies SET is_active=false WHERE id=$1', [
       inactive.id,
     ]);
@@ -47,7 +56,7 @@ describe('Outbox gönderim anı kontrolleri (e2e)', () => {
     await context.app.get(OutboxWorker, { strict: false }).processDue();
 
     expect(transport.sent.map((m) => m.to).sort()).toEqual(
-      ['acik@x.com', blocked].sort((a, b) => a.localeCompare(b)),
+      ['acik@x.com', requester].sort((a, b) => a.localeCompare(b)),
     );
     const failed = await seed.sql(
       `SELECT recipient_email, last_error FROM email_notifications

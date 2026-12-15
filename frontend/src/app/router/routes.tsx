@@ -1,7 +1,5 @@
 import { Navigate, type RouteObject } from 'react-router'
 
-import { CentralLoginRedirect } from '@/app/router/central-login-redirect'
-
 import { GuestLayout } from '@/app/layouts/guest-layout'
 import { PortalLayout } from '@/app/layouts/portal-layout'
 import { PublicLayout } from '@/app/layouts/public-layout'
@@ -102,14 +100,6 @@ export const routes: RouteObject[] = [
             },
           },
           {
-            path: '/auth/verify',
-            lazy: async () => {
-              const { VerifyLoginPage } =
-                await import('@/features/auth/pages/verify-login-page')
-              return { Component: VerifyLoginPage }
-            },
-          },
-          {
             path: '/ticket-access',
             lazy: async () => {
               const { TicketAccessPage } =
@@ -145,19 +135,7 @@ export const routes: RouteObject[] = [
               return { Component: AccountEmailChangePage }
             },
           },
-          { path: '/account/login', element: <CentralLoginRedirect /> },
           { path: '/c/:companyId', element: <CompanyHomePage /> },
-          {
-            path: '/c/:companyId/login',
-            element: <CentralLoginRedirect as="customer" />,
-          },
-          {
-            path: '/c/:companyId/staff-login',
-            element: <CentralLoginRedirect as="staff" />,
-          },
-          // Hesabı olmayanlar için geçiş süresince e-posta bağlantısıyla giriş.
-          requestLinkPage('/c/:companyId/login/link', 'customer'),
-          requestLinkPage('/c/:companyId/staff-login/link', 'staff'),
           requestLinkPage('/c/:companyId/new-ticket', 'verify'),
           requestLinkPage('/c/:companyId/access', 'access'),
           {

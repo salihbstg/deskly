@@ -42,7 +42,7 @@ export function NewTicketPage() {
         )
       case 'CUSTOMER_LOGIN_REQUIRED':
         return (
-          <Link to={`${base}/login`} className={linkClass}>
+          <Link to="/login" className={linkClass}>
             Müşteri girişi yapın
           </Link>
         )
@@ -69,7 +69,7 @@ export function NewTicketPage() {
                   ? 'Bu şirkette talep açmak için müşteri girişi gerekir.'
                   : 'Bu şirkette talep açma henüz desteklenmiyor.'}
               </p>
-              <Link to={`${base}/login`} className={linkClass}>
+              <Link to="/login" className={linkClass}>
                 Müşteri girişi
               </Link>
             </div>

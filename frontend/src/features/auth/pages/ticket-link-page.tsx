@@ -13,7 +13,7 @@ import {
   type TicketTarget,
 } from '../return-to'
 import { ensureSession } from '../session-refresh'
-import { signInPath } from '../sign-in-path'
+import { guestAccessPath } from '../sign-in-path'
 
 /**
  * Personel veya müşteri bildirimindeki talebe götürür. Sırayla: aynı şirketin
@@ -46,9 +46,7 @@ async function openTicket(
     }
   }
   rememberReturnTo('account', ticketLinkPath(target))
-  // E-posta bağlantısıyla giriş de aynı talebe döner.
-  rememberReturnTo(type, ticketPath(target))
-  return signInPath(type, companyId)
+  return '/login'
 }
 
 /**
@@ -86,7 +84,7 @@ export function GuestTicketLinkPage() {
     const guest = await ensureSession('guest', ticketId)
     return guest?.companyId === companyId && guest.sub === ticketId
       ? '/guest/ticket'
-      : signInPath('guest', companyId)
+      : guestAccessPath(companyId)
   })
 }
 

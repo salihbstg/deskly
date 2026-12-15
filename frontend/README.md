@@ -2,7 +2,7 @@
 
 Deskly müşteri destek platformunun web arayüzü: React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, React Router, TanStack Query.
 
-**Durum:** anasayfa (`/`), şirket kaydı (`/register`), giriş yönlendirme (`/login`), personel paneli (`/app`), müşteri portalı (`/portal`) ve misafir görünümü (`/guest`) hazır. Kurucu ve çalışan müşterileri (`/app/customers`) ve engellenen adresleri (`/app/blocked-emails`) yönetir. Müşteri ayrıntısındaki salt okunur talep geçmişi `GET /tickets?customerId=` kullanır; bu filtreyi tanımayan eski bir backend filtreyi yok sayar, bu yüzden önce backend yayınlanmalıdır.
+**Durum:** anasayfa (`/`), şirket kaydı (`/register`), merkezi giriş (`/login`), personel paneli (`/app`), müşteri portalı (`/portal`) ve misafir görünümü (`/guest`) hazır. Kurucu ve çalışan müşterileri (`/app/customers`) ve engellenen adresleri (`/app/blocked-emails`) yönetir. Müşteri ayrıntısındaki salt okunur talep geçmişi `GET /tickets?customerId=` kullanır; bu filtreyi tanımayan eski bir backend filtreyi yok sayar, bu yüzden önce backend yayınlanmalıdır.
 
 | Kullanıcı | Menü |
 | --- | --- |
@@ -12,7 +12,7 @@ Deskly müşteri destek platformunun web arayüzü: React 19, TypeScript, Vite, 
 | Müşteri | Destek Taleplerim, Yeni talep, Hesabım |
 | Misafir | Yalnızca kendi talebi ve "Erişimi sonlandır" |
 
-Giriş şirkete özeldir (`/c/:companyId/...`). Backend'de e-postadan şirket bulan bir uç olmadığından `/login` portal adresini ister.
+Giriş merkezidir (`/login`, e-posta ve parola); şirket girişten sonra `/select` ekranında seçilir. Misafir sayfaları şirkete özeldir (`/c/:companyId/...`).
 
 ## Gereksinim
 
@@ -60,7 +60,7 @@ Backend'de global prefix yoktur. Geliştirmede Vite, `/api/...` isteğini `/api`
 
 ## Oturum
 
-- Dört ayrı oturum: personel, müşteri, misafir ve sistem genelindeki hesap (`/account/*`; şirket verisine erişmez, `/login` akışını değiştirmez). Access token (15 dk) yalnızca bellekte, `features/auth/session-store.ts` içindedir; loglanmaz. `localStorage`'da yalnızca gizli olmayan iz (`deskly.session.<tür>`) ve son şirket bulunur.
+- Refresh çerezi olan iki oturum vardır: hesap ve misafir. Personel ve müşteri token'ı hesap oturumundan `POST /auth/context` ile alınır ve yenilenir. Access token (15 dk) yalnızca bellekte, `features/auth/session-store.ts` içindedir; loglanmaz. `localStorage`'da yalnızca gizli olmayan iz (`deskly.session.<tür>`), seçili şirket (`deskly.context.<tür>`) ve son şirket bulunur.
 - Refresh token `HttpOnly; Secure; SameSite=Strict` çerezdedir; JavaScript okuyamaz. Sayfa yenilenince ve access token dolunca `session-refresh.ts` sessizce yeniler (tek uçuş + Web Locks). `401 TOKEN_EXPIRED` alan istek yenilemeden sonra bir kez tekrarlanır; yenileme ağ, `429` veya `5xx` ile başarısızsa oturum kapanmaz.
 - API ile arayüz aynı *site* olmalıdır (çerez `SameSite=Strict`). `Secure` çerez düz `http` üzerinde yalnızca `localhost`'ta çalışır (Safari ve LAN IP'sinde çalışmaz).
 - Kimlikli istekler `sessionClients.<tür>` ile yapılır. Token gönderilen istek `401` alırsa ve depodaki token hâlâ aynıysa yalnızca o oturum kapanır. `403` oturumu kapatmaz. Misafirde `401 TICKET_CLOSED` giriş sayfasına yönlendirmez: kapanma bildirilir ve gönderilemeyen metin salt okunur gösterilir (yalnızca bellekte tutulur).
@@ -70,16 +70,16 @@ Backend'de global prefix yoktur. Geliştirmede Vite, `/api/...` isteğini `/api`
 - Çıkış sunucudaki oturumu iptal eder; sunucuya ulaşılamazsa oturum açık kalır ve hata gösterilir. "Hesabım" sayfasında açık oturumlar listelenir, tek tek veya tümü kapatılır.
 - XSS bellekteki access token ile istek gönderebilir: üçüncü taraf script eklemeyin, `dangerouslySetInnerHTML` kullanmayın.
 
-## Giriş bağlantısı ve talep oluşturma
+## Misafir erişimi ve bildirim bağlantıları
 
 | Adres | İş |
 | --- | --- |
 | `/c/:companyId` | Destek portalı giriş sayfası |
-| `/c/:companyId/staff-login`, `/login`, `/access`, `/new-ticket` (son üçü de `/c/:companyId` altında) | Personel girişi, müşteri girişi, misafir erişimi ve yeni talep için doğrulama bağlantısı isteme |
+| `/c/:companyId/access`, `/c/:companyId/new-ticket` | Misafir erişimi ve yeni talep için doğrulama bağlantısı isteme |
 | `/tickets/new#companyId=…&token=…` | Doğrulama bağlantısıyla talep oluşturma |
 | `/portal/tickets/new` | Oturum açmış müşterinin yeni talebi |
 | `/c/:companyId/tickets/:ticketId` | Müşteri e-postasındaki bağlantı; oturuma göre müşteri veya misafir sayfasına yönlendirir |
-| `/c/:companyId/staff/tickets/:ticketId` | Personel e-postasındaki bağlantı; oturum yoksa personel girişinden sonra talebe döner |
+| `/c/:companyId/staff/tickets/:ticketId` | Personel e-postasındaki bağlantı; oturum yoksa merkezi girişten sonra talebe döner |
 | `/c/:companyId/guest/tickets/:ticketId` | Misafir e-postasındaki bağlantı; bu talebin oturumu yoksa erişim bağlantısı isteme sayfasına gider |
 | `/ticket-access#token=…&ticket=…` | Misafir erişim bağlantısı; bu talebin geçerli oturumu varsa bağlantı tüketilmeden talep açılır |
 

@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 
 import { FormError } from '@/components/shared/form-error'
 import { PageHeader } from '@/components/shared/page-header'
@@ -32,20 +32,12 @@ const OPEN: Record<CompanySessionType, { to: string; label: string }> = {
   customer: { to: '/portal', label: 'Destek taleplerime git' },
   guest: { to: '/guest/ticket', label: 'Misafir talebime git' },
 }
-const LINK_PAGES: Record<string, string> = {
-  staff: 'staff-login',
-  customer: 'login',
-}
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Merkezi giriş: şirket adresi istenmez, şirket girişten sonra seçilir. */
 export function AccountLoginPage() {
   // React Hook Form formState'i yerinde değiştirir; derleyici önbelleğe almasın.
   'use no memo'
   const navigate = useNavigate()
-  const [params] = useSearchParams()
-  const company = params.get('company') ?? ''
-  const linkPage = LINK_PAGES[params.get('as') ?? '']
   const sessions = COMPANY_SESSION_TYPES.filter((type) =>
     sessionStore.hint(type),
   )
@@ -115,13 +107,6 @@ export function AccountLoginPage() {
           Hesap oluştur
         </Link>
       </p>
-      {linkPage && UUID.test(company) && (
-        <p className="text-center text-sm">
-          <Link to={`/c/${company}/${linkPage}/link`} className={linkClass}>
-            Parolasız, e-posta bağlantısıyla giriş yap
-          </Link>
-        </p>
-      )}
       <p className="text-center text-sm text-muted-foreground">
         Şirketiniz henüz Deskly kullanmıyor mu?{' '}
         <Link to="/register" className={linkClass}>

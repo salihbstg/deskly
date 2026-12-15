@@ -18,7 +18,7 @@ describe('AuthGuard', () => {
   const customers = { findOneBy: vi.fn() };
   const companies = { existsBy: vi.fn() };
   const tickets = { findOne: vi.fn() };
-  const sessions = { existsBy: vi.fn() };
+  const sessions = { existsBy: vi.fn(), manager: { existsBy: vi.fn() } };
   const guard = new AuthGuard(
     new Reflector(),
     jwt as never,
@@ -43,9 +43,17 @@ describe('AuthGuard', () => {
       sub: 'u',
       companyId: 'c',
       type: 'staff',
+      sid: 's',
     });
     companies.existsBy.mockResolvedValue(true);
-    users.findOneBy.mockResolvedValue({ id: 'u', companyId: 'c', role });
+    users.findOneBy.mockResolvedValue({
+      id: 'u',
+      companyId: 'c',
+      role,
+      accountId: 'a',
+    });
+    sessions.existsBy.mockResolvedValue(true);
+    sessions.manager.existsBy.mockResolvedValue(true);
   };
 
   beforeEach(() => vi.resetAllMocks());
@@ -84,7 +92,9 @@ describe('AuthGuard', () => {
       companyId: 'c',
       type: 'guest',
       ticketId: 't',
+      sid: 's',
     });
+    sessions.existsBy.mockResolvedValue(true);
     companies.existsBy.mockResolvedValue(true);
     const attempt = () => run('requester', 'Bearer x');
 
@@ -108,26 +118,42 @@ describe('AuthGuard', () => {
     await expect(attempt()).resolves.toBe(true);
   });
 
-  it('sid taşıyan token iptal edilmiş oturumla geçmez', async () => {
+  it('sid taşımayan token geçmez', async () => {
     signedIn(UserRole.FOUNDER);
     jwt.verifyAsync.mockResolvedValue({
       sub: 'u',
       companyId: 'c',
       type: 'staff',
-      sid: 's',
     });
+    await expect(run('founder', 'Bearer x')).rejects.toThrow(
+      UnauthorizedException,
+    );
+    expect(sessions.existsBy).not.toHaveBeenCalled();
+  });
+
+  it('yalnızca üyeliğin bağlı olduğu hesabın oturumuyla geçer', async () => {
+    signedIn(UserRole.FOUNDER);
+    await expect(run('founder', 'Bearer x')).resolves.toBe(true);
+    expect(sessions.existsBy.mock.calls[0][0]).toMatchObject({
+      id: 's',
+      accountId: 'a',
+      subjectType: 'ACCOUNT',
+    });
+
     sessions.existsBy.mockResolvedValue(false);
     await expect(run('founder', 'Bearer x')).rejects.toThrow(
       UnauthorizedException,
     );
-    sessions.existsBy.mockResolvedValue(true);
-    await expect(run('founder', 'Bearer x')).resolves.toBe(true);
-    expect(sessions.existsBy.mock.calls[0][0]).toMatchObject({
-      id: 's',
+    signedIn(UserRole.FOUNDER);
+    users.findOneBy.mockResolvedValue({
+      id: 'u',
       companyId: 'c',
-      userId: 'u',
-      subjectType: 'STAFF',
+      role: UserRole.FOUNDER,
+      accountId: null,
     });
+    await expect(run('founder', 'Bearer x')).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 
   it('kullanıcı sorgusu JWT şirketiyle sınırlıdır', async () => {

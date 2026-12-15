@@ -336,10 +336,7 @@ describe('Ticket listeleme, arama ve okuma yetkileri (e2e)', () => {
     await link(current.id, customer.id);
     await link(other.id, neighbour.id);
     // Adres değişse de eski talepler müşteride kalır.
-    await seed.sql('UPDATE customers SET email=$2 WHERE id=$1', [
-      customer.id,
-      'yeni@ornek.com',
-    ]);
+    await seed.rename(customer.id, 'yeni@ornek.com');
 
     for (const auth of [a.staff, a.auth]) {
       const body = await list(auth, { customerId: customer.id });
@@ -371,10 +368,7 @@ describe('Ticket listeleme, arama ve okuma yetkileri (e2e)', () => {
     await seed.ticket(a.id, a.employee);
     const customer = await createCustomer(a.id, t.email);
     await link(t.id, customer.id);
-    await seed.sql('UPDATE customers SET email=$2 WHERE id=$1', [
-      customer.id,
-      'yeni.adres_x@ornek.com',
-    ]);
+    await seed.rename(customer.id, 'yeni.adres_x@ornek.com');
     // Başka şirkette aynı adres karışmaz.
     const foreign = await seed.ticket(b.id, b.employee);
     const stranger = await createCustomer(b.id, 'yeni.adres_x@ornek.com');
@@ -589,10 +583,7 @@ describe('Ticket listeleme, arama ve okuma yetkileri (e2e)', () => {
     // Aynı adresle açılmış ama hesaba bağlanmamış (misafir) ticket.
     const unlinked = await createCustomer(a.id, 'bos@x.com');
     const guestTicket = await seed.ticket(a.id, null);
-    await seed.sql('UPDATE customers SET email=$2 WHERE id=$1', [
-      unlinked.id,
-      guestTicket.email,
-    ]);
+    await seed.rename(unlinked.id, guestTicket.email);
     const neighbour = await createCustomer(a.id, 'komsu@x.com');
     const theirs = await seed.ticket(a.id, null);
     await link(theirs.id, neighbour.id);

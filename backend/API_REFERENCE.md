@@ -53,7 +53,8 @@ Authorization: Bearer <JWT>
   - Müşteri: `{ sub, companyId, type: "customer", ver, sid }`
   - Misafir: `{ sub = ticketId, companyId, type: "guest", ticketId, ver, sid }`
   - Hesap: `{ sub, type: "account", sid }` (şirket yok; yalnızca [hesap uçları](#hesap-account) ve oturum listesi)
-- `sid` sunucudaki oturumdur: oturum iptal edilmiş veya süresi dolmuşsa token `401 UNAUTHORIZED` alır.
+- `sid` zorunludur ve sunucudaki oturumdur: taşımayan, oturumu iptal edilmiş veya süresi dolmuş token `401 UNAUTHORIZED` alır.
+- Personel ve müşteri token'ı yalnızca [`POST /auth/context`](#üyelikler-ve-şirket-bağlamı) ile hesap oturumundan üretilir.
 - `ver` (müşteri `session_version`, misafir `access_version`) değiştiğinde eski token geçersiz olur. Personel token'ında `ver` yoktur.
 
 ### AuthGuard sırası
@@ -63,7 +64,7 @@ Global `AuthGuard` her istekte şu sırayla çalışır:
 1. `@Public()` varsa geçer.
 2. `@AllowAnonymous()` varsa ve `Authorization` başlığı **yoksa** geçer (yalnızca `POST /tickets`).
 3. Bearer biçimi, imza ve süre kontrolü. Süre dolmuşsa `401 TOKEN_EXPIRED`; biçim veya imza hatasıysa `401 INVALID_TOKEN`; başlık yoksa `401 UNAUTHORIZED`.
-4. Hesap token'ında `sid` oturumu ve hesabın aktifliği; diğerlerinde şirket aktif mi ve `sid` oturumu geçerli mi kontrolü. Personel ve müşteride `sid`, üyeliğin kendi oturumu veya üyeliğin bağlı olduğu hesabın oturumu olabilir. Değilse `401`.
+4. Hesap token'ında `sid` oturumu ve hesabın aktifliği; diğerlerinde şirket aktif mi ve `sid` oturumu geçerli mi kontrolü. Personel ve müşteride `sid`, üyeliğin bağlı olduğu hesabın oturumu olmalıdır. Değilse `401`.
 5. Tür kontrolü:
    - Misafir: `sub === ticketId`, ticket şirkette var, `access_version` eşleşiyor ve `CLOSED` değil. Ticket `CLOSED` ise (token'ın diğer tüm kontrolleri geçtiği halde) `401 TICKET_CLOSED`; diğer durumlarda `401 UNAUTHORIZED`. Bu kural misafir token'ıyla yapılan her isteğe (`/me`, `/my/tickets/...`) uygulanır.
    - Personel: `users` tablosunda `id + companyId + isActive`.
@@ -95,50 +96,7 @@ Rol değerleri `FOUNDER` ve `EMPLOYEE`'dir. Rol her istekte veritabanından okun
 
 Hepsi `@Public()`. Yanıtlar hesabın veya adresin var olup olmadığını **ifşa etmez**.
 
-### 1. `POST /auth/staff/login-requests`
-
-- **Açıklama:** Personel için giriş bağlantısı ister.
-- **Kimlik:** PUBLIC.
-- **Rate limit:** IP başına 10 / 15 dk; adres başına (`login:staff:{companyId}:{email}`) 3 / 15 dk.
-- **Body:** `LoginRequestDto` — `companyId` (UUID, zorunlu), `email` (e-posta, en fazla 254, zorunlu).
-- **Başarılı:** `202 Accepted`
-
-  ```json
-  { "message": "Hesap mevcutsa giriş bağlantısı e-posta ile gönderilecek." }
-  ```
-
-- **Hatalar:** `400 VALIDATION_ERROR`, `429 RATE_LIMIT_EXCEEDED`.
-- **Kurallar:** Hesap aktif değilse, şirket pasifse veya hesap yoksa e-posta gönderilmez; yanıt aynıdır. Bağlantı 15 dakika geçerlidir ve tek kullanımlıktır.
-
-### 2. `POST /auth/customer/login-requests`
-
-- **Açıklama:** Müşteri için giriş bağlantısı ister.
-- **Kimlik:** PUBLIC. Rate limit ve gövde 1 ile aynı.
-- **Başarılı:** `202 Accepted`, aynı `message`.
-- **Hatalar:** `400 VALIDATION_ERROR`, `429 RATE_LIMIT_EXCEEDED`.
-- **Kurallar:** Bağlantı, hesap aktif ve şirket aktifse gönderilir. Onay kontrolü bu aşamada yapılmaz (bkz. [Belirsiz noktalar](#belirsiz-noktalar), madde 1).
-
-### 3. `POST /auth/staff/sessions`
-
-- **Açıklama:** Personel giriş bağlantısındaki token'ı tüketip JWT üretir.
-- **Kimlik:** PUBLIC. Rate limit: IP başına 10 / 15 dk.
-- **Body:** `CreateSessionDto` — `token`: metin, 20–200 karakter (zorunlu).
-- **Başarılı:** `201 Created`
-
-  ```json
-  { "accessToken": "<JWT>", "tokenType": "Bearer" }
-  ```
-
-- **Hatalar:** `400 VALIDATION_ERROR`; `401 VERIFICATION_LINK_INVALID` (token geçersiz, süresi dolmuş, kullanılmış veya hesap/şirket pasif); `429`.
-- **Kurallar:** Tüketme atomik bir `UPDATE` ile yapılır; aynı token iki kez kullanılamaz.
-
-### 4. `POST /auth/customer/sessions`
-
-- **Açıklama:** Müşteri giriş bağlantısındaki token'ı tüketip JWT üretir.
-- **Kimlik:** PUBLIC. Rate limit ve gövde 3 ile aynı.
-- **Başarılı:** `201 Created`, `{ "accessToken", "tokenType": "Bearer" }`.
-- **Hatalar:** `400`, `401 VERIFICATION_LINK_INVALID`, `429`.
-- **Kurallar:** Hesap ve şirket aktif olmalıdır. Bağlantıyı kullanmak adresin sahipliğini kanıtlar: `email_verified_at` boşsa doldurulur. Token'a `ver = session_version` eklenir.
+Personel ve müşteri girişi yalnızca [hesapla](#hesap-account) yapılır. E-posta bağlantısıyla giriş uçları (`/auth/{staff,customer}/login-requests` ve `/auth/{staff,customer}/sessions`, eski 1-4) kaldırılmıştır ve `404` döner.
 
 ### 5. `POST /auth/ticket-verification-requests`
 
@@ -194,7 +152,7 @@ Hepsi `@Public()`. Yanıtlar hesabın veya adresin var olup olmadığını **if�
 - **Kurallar:**
   - Açık ticket'lar yeni adrese taşınır ve müşteriye bağlanır.
   - Bekleyen bildirimler yeni adrese yönlendirilir; CLOSED ticket'lar değişmez.
-  - Eski adres için kullanılmamış giriş, erişim ve doğrulama token'ları sona erdirilir.
+  - Eski adres için kullanılmamış erişim ve doğrulama token'ları sona erdirilir.
   - Müşteri `session_version` ve ilgili ticket `access_version` artırılır; eski müşteri ve misafir token'ları geçersiz olur.
   - Tüm adımlar tek transaction'dadır.
 
@@ -202,15 +160,15 @@ Hepsi `@Public()`. Yanıtlar hesabın veya adresin var olup olmadığını **if�
 
 ## Oturum yönetimi
 
-Giriş uçları (3, 4, 7) sunucuda bir oturum açar. İstek `X-Deskly-CSRF: 1` başlığını taşıyorsa (ve `Origin` varsa aynı origin, `APP_URL` veya `CORS_ORIGINS` ise) yanıta refresh çerezi yazılır; aksi halde yalnızca access token döner. Aynı adlı çerezdeki önceki oturum kapatılır.
+Hesap girişi ve misafir erişim ucu sunucuda bir oturum açar. İstek `X-Deskly-CSRF: 1` başlığını taşıyorsa (ve `Origin` varsa aynı origin, `APP_URL` veya `CORS_ORIGINS` ise) yanıta refresh çerezi yazılır; aksi halde yalnızca access token döner. Aynı adlı çerezdeki önceki oturum kapatılır.
 
-- **Çerez:** `deskly_rt_staff`, `deskly_rt_customer`, `deskly_rt_guest_{ticketId}`, `deskly_rt_account`; `HttpOnly; Secure; SameSite=Strict; Path=/api/auth` (`AUTH_COOKIE_PATH`).
-- **Süreler (kullanılmadan / en fazla):** personel 7/30, müşteri 30/90, misafir 7/30, hesap 30/90 gün. Yenileme ilk süreyi uzatır, ikincisini aşamaz.
+- **Çerez:** `deskly_rt_guest_{ticketId}`, `deskly_rt_account`; `HttpOnly; Secure; SameSite=Strict; Path=/api/auth` (`AUTH_COOKIE_PATH`).
+- **Süreler (kullanılmadan / en fazla):** misafir 7/30, hesap 30/90 gün (üyelik token'ı almak için personel 7/30, müşteri 30/90). Yenileme ilk süreyi uzatır, ikincisini aşamaz.
 
 ### `POST /auth/refresh`
 
 - **Kimlik:** refresh çerezi. `X-Deskly-CSRF: 1` zorunlu. Rate limit: IP başına 300 / 15 dk.
-- **Body:** `{ "type": "staff" | "customer" | "guest" | "account", "ticketId"?: UUID }` (`ticketId` misafirde zorunlu).
+- **Body:** `{ "type": "guest" | "account", "ticketId"?: UUID }` (`ticketId` misafirde zorunlu).
 - **Başarılı:** `200`, `{ "accessToken", "tokenType": "Bearer" }` ve yeni çerez.
 - **Hatalar:** `400`; `401 UNAUTHORIZED` (çerez yok; oturum iptal veya süresi dolmuş; hesap, sürüm veya şirket geçersiz); `401 TICKET_CLOSED`; `403` (CSRF); `429`.
 - **Kurallar:** Her token bir kez döndürülür. Kullanılmış token 10 saniye içinde yeniden gelirse (eşzamanlı sekmeler) yalnızca access token döner, çerez değişmez; sonrasında gelirse oturum iptal edilir. Başarısız yanıt çerezi silmez.
@@ -223,7 +181,7 @@ Giriş uçları (3, 4, 7) sunucuda bir oturum açar. İstek `X-Deskly-CSRF: 1` b
 
 ### `GET /auth/sessions`
 
-- **Kimlik:** personel, müşteri veya hesap (misafir `403`).
+- **Kimlik:** personel, müşteri veya hesap (misafir `403`); listelenen ve iptal edilen, hesabın oturumlarıdır.
 - **Başarılı:** `200`, `[{ "id", "userAgent", "createdAt", "lastUsedAt", "current" }]`; yalnızca kendi açık oturumları (en fazla 100).
 
 ### `DELETE /auth/sessions/:id`
@@ -981,19 +939,18 @@ Tüm hatalar şu biçimdedir:
 
 Bu bölüm, kodun ya da dokümanların net olmadığı konuları listeler. Bunlar davranış değişikliği yapılmadan önce karar gerektirir.
 
-1. **Müşteri giriş bağlantısı ve onay:** `POST /auth/customer/login-requests` onaysız müşteriye de bağlantı gönderebilir. Onay kontrolü ticket açma aşamasında yapılır. Bağlantı göndermeden önce onay kontrolünün gerekip gerekmediği netleştirilmelidir.
-2. **Çalışan yanıtı yetkisi:** `POST /tickets/:ticketId/messages` ve `PATCH /tickets/:ticketId/status` yalnızca EMPLOYEE rolünü kontrol eder. Atanan çalışana özel kontrol yoktur; herhangi bir aktif çalışan şirketin herhangi bir ticket'ına yanıt verebilir. İş kurallarında bu kısıt açıkça yazılmamıştır.
-3. **Pasif kategoriler:** `GET /categories` pasif kategorileri de döndürür; yalnızca `GET /public/companies/:companyId/categories` aktif olanları döner. Yönetim ekranı için bu beklenen davranış mı, teyit edilmeli.
-4. **Şirket yanıt biçimi:** `GET /companies*` ve `POST /companies` Company entity'sini doğrudan döndürür. Sonradan eklenecek iç alanların da sızma riski vardır; ayrı bir görünüm tanımlanması düşünülebilir.
-5. **Misafir oturumu:** `POST /tickets` misafir için oturum döndürmez; erişim için ayrıca bağlantı istenmesi gerekir. Kodda açıkça yazılmıştır, ancak beklenen kullanıcı akışı bu olmayabilir.
-6. **Genel `RESOURCE_CONFLICT`:** Bazı 409 yanıtları (ör. adres çakışması, `Bu e-posta şirkette zaten kayıtlı.`) özel bir `errorCode` olmadan üretilir ve istemci genel `RESOURCE_CONFLICT` alır.
-7. **Rate limit sayaçları:** Bellek içidir. Birden fazla süreçte her süreç ayrı sayar; gerçek sınır çarpılır. Ayrıntı için [OPERATIONS.md](OPERATIONS.md#reverse-proxy-ve-rate-limit).
-8. **Dosya türü ayrıntısı:** PNG, JPEG, PDF, TXT kayıtlı türlerdir; kabul kriteri içerik denetimindedir. Her türün ayrıntılı doğrulama kuralı bu dokümanda sıralanmamıştır.
-9. **Tarih sınırları:** `createdFrom` ve `createdTo` için ISO-8601 ve saat dilimi zorunluluğu uygulanır. Saat dilimi ve yıl sınırları veritabanı tarafında da uygulanır; yanlış aralık `400` döner.
+1. **Çalışan yanıtı yetkisi:** `POST /tickets/:ticketId/messages` ve `PATCH /tickets/:ticketId/status` yalnızca EMPLOYEE rolünü kontrol eder. Atanan çalışana özel kontrol yoktur; herhangi bir aktif çalışan şirketin herhangi bir ticket'ına yanıt verebilir. İş kurallarında bu kısıt açıkça yazılmamıştır.
+2. **Pasif kategoriler:** `GET /categories` pasif kategorileri de döndürür; yalnızca `GET /public/companies/:companyId/categories` aktif olanları döner. Yönetim ekranı için bu beklenen davranış mı, teyit edilmeli.
+3. **Şirket yanıt biçimi:** `GET /companies*` ve `POST /companies` Company entity'sini doğrudan döndürür. Sonradan eklenecek iç alanların da sızma riski vardır; ayrı bir görünüm tanımlanması düşünülebilir.
+4. **Misafir oturumu:** `POST /tickets` misafir için oturum döndürmez; erişim için ayrıca bağlantı istenmesi gerekir. Kodda açıkça yazılmıştır, ancak beklenen kullanıcı akışı bu olmayabilir.
+5. **Genel `RESOURCE_CONFLICT`:** Bazı 409 yanıtları (ör. adres çakışması, `Bu e-posta şirkette zaten kayıtlı.`) özel bir `errorCode` olmadan üretilir ve istemci genel `RESOURCE_CONFLICT` alır.
+6. **Rate limit sayaçları:** Bellek içidir. Birden fazla süreçte her süreç ayrı sayar; gerçek sınır çarpılır. Ayrıntı için [OPERATIONS.md](OPERATIONS.md#reverse-proxy-ve-rate-limit).
+7. **Dosya türü ayrıntısı:** PNG, JPEG, PDF, TXT kayıtlı türlerdir; kabul kriteri içerik denetimindedir. Her türün ayrıntılı doğrulama kuralı bu dokümanda sıralanmamıştır.
+8. **Tarih sınırları:** `createdFrom` ve `createdTo` için ISO-8601 ve saat dilimi zorunluluğu uygulanır. Saat dilimi ve yıl sınırları veritabanı tarafında da uygulanır; yanlış aralık `400` döner.
 
 ## Kontrol özeti
 
 - Taranan controller: **14**
-- Belgelenen endpoint: **52** (`GET /me` ve `POST /auth/email-change-confirmations` dahil)
+- Belgelenen endpoint: **48** (`GET /me` ve `POST /auth/email-change-confirmations` dahil)
 - Kaynak: controller'lar, DTO'lar, `AuthGuard`, `RequesterTicketGuard`, `GuestUploadGuard`, `MessageRateLimitGuard`, `RateLimitGuard`, `ApiExceptionFilter`, `DatabaseErrorFilter`, `ValidationPipe` yapılandırması ve ilgili servisler.
 - Bu doküman yazılırken testler çalıştırılmadı; hazırlık yalnızca kaynak okunarak yapıldı.

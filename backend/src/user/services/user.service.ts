@@ -6,7 +6,6 @@ import {
 import { DataSource, EntityManager } from 'typeorm';
 import { paginate, PaginationQueryDto } from '../../common/pagination.js';
 import { conflictOnDuplicate } from '../../common/unique-violation.js';
-import { revokeStaffSessions } from '../../security/session-revocation.js';
 import { staffTransaction } from '../../security/staff-transaction.js';
 import { TicketAssignmentService } from '../../ticket/services/ticket-assignment.service.js';
 import { CreateUserDto, UpdateUserDto } from '../dto/user.dto.js';
@@ -130,7 +129,6 @@ export class UserService {
       await this.keepOneFounder(manager, user);
       user.isActive = false;
       await manager.save(user);
-      await revokeStaffSessions(manager, companyId, id);
       await this.assignments.reassignFrom(manager, companyId, id);
     });
   }

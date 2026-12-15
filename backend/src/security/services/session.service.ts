@@ -10,17 +10,13 @@ import { Interval } from '@nestjs/schedule';
 import { DataSource, EntityManager, FindOptionsWhere, IsNull } from 'typeorm';
 import { ErrorCode } from '../../common/errors/error-code.js';
 import { Company } from '../../company/entities/company.entity.js';
-import { Customer } from '../../customer/entities/customer.entity.js';
 import { hashToken } from '../../email/services/token.service.js';
 import { Ticket } from '../../ticket/entities/ticket.entity.js';
 import { TicketStatus } from '../../ticket/enums/ticket-status.enum.js';
-import { User } from '../../user/entities/user.entity.js';
 import {
   AccountContext,
   AccountJwtPayload,
-  AuthContext,
   GuestJwtPayload,
-  JwtPayload,
 } from '../auth.types.js';
 import { Account } from '../entities/account.entity.js';
 import { AuthSession } from '../entities/auth-session.entity.js';
@@ -54,13 +50,11 @@ export const REFRESH_GRACE_MS = 10_000;
 /** Biten oturumlar bu süre sonunda silinir. */
 const RETENTION = '7 days';
 
-export type SessionOwner = AuthContext | AccountContext;
-
 export interface NewSession {
   type: SessionType;
   companyId: string | null;
   subjectId: string;
-  /** Müşteri oturum sürümü veya ticket erişim sürümü. */
+  /** Ticket erişim sürümü. */
   version?: number;
   userAgent?: string;
 }
@@ -88,8 +82,6 @@ export class SessionService {
     const session = await manager.save(AuthSession, {
       companyId: input.companyId,
       subjectType,
-      userId: input.type === 'staff' ? input.subjectId : null,
-      customerId: input.type === 'customer' ? input.subjectId : null,
       ticketId: input.type === 'guest' ? input.subjectId : null,
       accountId: input.type === 'account' ? input.subjectId : null,
       subjectVersion: input.version ?? 0,
@@ -199,10 +191,10 @@ export class SessionService {
     }
   }
 
-  /** Açık oturumlar; misafirin hesabı olmadığından listesi yoktur. */
-  async list(auth: SessionOwner & { sessionId?: string }) {
+  /** Hesabın açık oturumları; misafirin hesabı olmadığından listesi yoktur. */
+  async list({ id, sessionId }: AccountContext & { sessionId?: string }) {
     const sessions = await this.dataSource.manager.find(AuthSession, {
-      where: await this.ownLiveSessions(auth),
+      where: liveSession({ type: 'account', companyId: null, sub: id }),
       order: { lastUsedAt: 'DESC', id: 'ASC' },
       take: 100,
     });
@@ -211,32 +203,24 @@ export class SessionService {
       userAgent: s.userAgent,
       createdAt: s.createdAt,
       lastUsedAt: s.lastUsedAt,
-      current: s.id === auth.sessionId,
+      current: s.id === sessionId,
     }));
   }
 
-  async revoke(auth: SessionOwner, id: string): Promise<void> {
+  async revoke({ id: sub }: AccountContext, id: string): Promise<void> {
     const { manager } = this.dataSource;
-    const where = { ...(await this.ownLiveSessions(auth)), id };
+    const where = {
+      ...liveSession({ type: 'account', companyId: null, sub }),
+      id,
+    };
     if (!(await manager.existsBy(AuthSession, where))) {
       throw new NotFoundException('Oturum bulunamadı.');
     }
     await this.revokeWhere(manager, { id }, 'DEVICE');
   }
 
-  async revokeAll(auth: SessionOwner): Promise<void> {
-    const { manager } = this.dataSource;
-    if (auth.type === 'account') {
-      return this.revokeAccount(manager, auth.id, 'ALL');
-    }
-    const { companyId, id, type } = auth;
-    await this.revokeWhere(
-      manager,
-      type === 'staff'
-        ? { companyId, userId: id }
-        : { companyId, customerId: id },
-      'ALL',
-    );
+  async revokeAll({ id }: AccountContext): Promise<void> {
+    await this.revokeAccount(this.dataSource.manager, id, 'ALL');
   }
 
   async revokeAccount(
@@ -259,19 +243,6 @@ export class SessionService {
     } catch (error) {
       this.logger.error(`Oturum temizliği başarısız: ${(error as Error).name}`);
     }
-  }
-
-  /** Sürümü eskimiş müşteri oturumları listede görünmez. */
-  private async ownLiveSessions(auth: SessionOwner) {
-    const { type, id } = auth;
-    const companyId = auth.type === 'account' ? null : auth.companyId;
-    const where = liveSession({ type, companyId, sub: id });
-    if (type !== 'customer' || companyId === null) return where;
-    const customer = await this.dataSource.manager.findOneByOrFail(Customer, {
-      id,
-      companyId,
-    });
-    return { ...where, subjectVersion: customer.sessionVersion };
   }
 
   private async addToken(manager: EntityManager, sessionId: string) {
@@ -300,11 +271,7 @@ export class SessionService {
     manager: EntityManager,
     session: AuthSession,
   ): Promise<
-    | JwtPayload
-    | GuestJwtPayload
-    | AccountJwtPayload
-    | typeof ErrorCode.TICKET_CLOSED
-    | null
+    GuestJwtPayload | AccountJwtPayload | typeof ErrorCode.TICKET_CLOSED | null
   > {
     const { id: sid, subjectVersion: ver } = session;
     if (session.subjectType === SessionSubject.ACCOUNT) {
@@ -315,37 +282,20 @@ export class SessionService {
       });
       return active ? { sub, type: 'account', sid } : null;
     }
+    // Eski personel ve müşteri oturumları yenilenemez.
+    if (session.subjectType !== SessionSubject.GUEST) return null;
     const companyId = session.companyId!;
     if (!(await manager.existsBy(Company, { id: companyId, isActive: true }))) {
       return null;
     }
-    if (session.subjectType === SessionSubject.GUEST) {
-      const ticketId = session.ticketId!;
-      const ticket = await manager.findOneBy(Ticket, {
-        id: ticketId,
-        companyId,
-        accessVersion: ver,
-      });
-      if (!ticket) return null;
-      if (ticket.status === TicketStatus.CLOSED) return ErrorCode.TICKET_CLOSED;
-      return { sub: ticketId, companyId, type: 'guest', ticketId, ver, sid };
-    }
-    if (session.subjectType === SessionSubject.STAFF) {
-      const sub = session.userId!;
-      const active = await manager.existsBy(User, {
-        id: sub,
-        companyId,
-        isActive: true,
-      });
-      return active ? { sub, companyId, type: 'staff', sid } : null;
-    }
-    const sub = session.customerId!;
-    const active = await manager.existsBy(Customer, {
-      id: sub,
+    const ticketId = session.ticketId!;
+    const ticket = await manager.findOneBy(Ticket, {
+      id: ticketId,
       companyId,
-      isActive: true,
-      sessionVersion: ver,
+      accessVersion: ver,
     });
-    return active ? { sub, companyId, type: 'customer', ver, sid } : null;
+    if (!ticket) return null;
+    if (ticket.status === TicketStatus.CLOSED) return ErrorCode.TICKET_CLOSED;
+    return { sub: ticketId, companyId, type: 'guest', ticketId, ver, sid };
   }
 }

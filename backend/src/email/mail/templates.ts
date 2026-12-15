@@ -1,23 +1,6 @@
 import { MailMessage } from './mail-transport.js';
 
 /** Token URL fragment'ında taşınır; sunucu erişim loglarına düşmez. */
-export function loginEmail(
-  to: string,
-  appUrl: string,
-  account: 'staff' | 'customer',
-  token: string,
-): MailMessage {
-  const link = `${appUrl}/auth/verify#type=${account}&token=${token}`;
-  const intro = 'Deskly hesabınıza giriş yapmak için bağlantıyı kullanın.';
-  const note = 'Bağlantı 15 dakika geçerlidir ve bir kez kullanılabilir.';
-  return {
-    to,
-    subject: 'Deskly giriş bağlantınız',
-    text: `${intro}\n${link}\n${note}`,
-    html: `<p>${intro}</p><p><a href="${link}">Giriş yap</a></p><p>${note}</p>`,
-  };
-}
-
 export function ticketAccessEmail(
   to: string,
   appUrl: string,

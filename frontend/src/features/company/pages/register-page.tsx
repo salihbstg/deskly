@@ -12,7 +12,6 @@ import { TextField } from '@/components/shared/text-field'
 import { Button } from '@/components/ui/button'
 import { enterContext } from '@/features/auth/api'
 import { rememberReturnTo } from '@/features/auth/return-to'
-import { sessionStore } from '@/features/auth/session-store'
 import { SignOutButton } from '@/features/auth/sign-out-button'
 import { useSession } from '@/features/auth/use-session'
 import { ApiError } from '@/lib/api/api-error'
@@ -87,8 +86,6 @@ function CompanyForm({ email }: { email: string }) {
   const mutation = useMutation({
     mutationFn: ({ name, fullName }: Values) =>
       createCompany({ name, founder: { fullName } }),
-    onSuccess: (company) =>
-      sessionStore.rememberCompany('staff', company.id),
     onError: (error) =>
       applyFieldErrors<keyof Values>(
         error,
@@ -116,8 +113,7 @@ function CompanyForm({ email }: { email: string }) {
         description="Bu hesap şirketin kurucusu olur."
       />
       <p className="text-sm">
-        Kurucu e-postası:{' '}
-        <span className="font-medium break-all">{email}</span>
+        Kurucu e-postası: <span className="font-medium break-all">{email}</span>
       </p>
       <form
         noValidate

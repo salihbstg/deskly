@@ -7,7 +7,7 @@ import { mockCompany } from '@/test/company'
 import { renderApp } from '@/test/render-app'
 import { mockRequester } from '@/test/requester'
 import { server } from '@/test/server'
-import { COMPANY_ID, mockMe, principals, signIn } from '@/test/session'
+import { mockMe, principals, signIn } from '@/test/session'
 import { mockStaffLists, paginated } from '@/test/tickets'
 
 const heading = (name: string) =>
@@ -128,16 +128,12 @@ describe('giriş sayfası', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('açık oturumu ve eski giriş adresinden gelene bağlantıyla girişi gösterir', async () => {
+  it('giriş sayfası açık oturumu gösterir', async () => {
     signIn('staff')
-    const router = renderApp(`/c/${COMPANY_ID}/staff-login`)
+    renderApp('/login')
     expect(
       await screen.findByRole('link', { name: 'Personel paneline git' }),
     ).toHaveAttribute('href', '/app')
-    expect(
-      screen.getByRole('link', { name: /e-posta bağlantısıyla/ }),
-    ).toHaveAttribute('href', `/c/${COMPANY_ID}/staff-login/link`)
-    expect(router.state.location.pathname).toBe('/login')
   })
 })
 

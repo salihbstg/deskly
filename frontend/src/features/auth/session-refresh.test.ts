@@ -51,30 +51,30 @@ function expiringEndpoint() {
 
 describe('sessiz yenileme', () => {
   it('çerez ve CSRF başlığıyla yeniler; eşzamanlı istekler tek istek paylaşır', async () => {
-    localStorage.setItem(hintKey('staff'), 'u1:u1')
-    const { accessToken, respond } = issue('staff')
+    localStorage.setItem(hintKey('account'), 'u1:u1')
+    const { accessToken, respond } = issue('account')
     const calls = mockRefresh(respond)
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
 
     const results = await Promise.all([
-      refreshSession('staff'),
-      refreshSession('staff'),
+      refreshSession('account'),
+      refreshSession('account'),
     ])
 
     expect(results).toEqual([accessToken, accessToken])
-    expect(calls).toEqual([{ body: { type: 'staff' }, csrf: '1' }])
+    expect(calls).toEqual([{ body: { type: 'account' }, csrf: '1' }])
     // Ayrı origin'de de çerez gönderilir.
     expect(fetchSpy.mock.calls[0][1]).toMatchObject({ credentials: 'include' })
-    expect(sessionStore.peek('staff')).toBe(accessToken)
+    expect(sessionStore.peek('account')).toBe(accessToken)
   })
 
   it('401 TOKEN_EXPIRED: yeniler ve isteği bir kez tekrarlar', async () => {
-    const old = signIn('staff')
-    const { accessToken, respond } = issue('staff')
+    const old = signIn('account')
+    const { accessToken, respond } = issue('account')
     const calls = mockRefresh(respond)
     const authorizations = expiringEndpoint()
 
-    await expect(sessionClients.staff.get('/items')).resolves.toEqual({
+    await expect(sessionClients.account.get('/items')).resolves.toEqual({
       ok: true,
     })
     expect(authorizations).toEqual([`Bearer ${old}`, `Bearer ${accessToken}`])
@@ -82,32 +82,32 @@ describe('sessiz yenileme', () => {
   })
 
   it('tekrarda yine TOKEN_EXPIRED gelirse döngüye girmez', async () => {
-    signIn('staff')
-    const calls = mockRefresh(issue('staff').respond)
+    signIn('account')
+    const calls = mockRefresh(issue('account').respond)
     server.use(http.get('*/api/items', () => apiError(401, 'TOKEN_EXPIRED')))
 
-    await expect(sessionClients.staff.get('/items')).rejects.toMatchObject({
+    await expect(sessionClients.account.get('/items')).rejects.toMatchObject({
       code: 'TOKEN_EXPIRED',
     })
     expect(calls).toHaveLength(1)
-    expect(sessionStore.hint('staff')).toBeNull()
+    expect(sessionStore.hint('account')).toBeNull()
   })
 
   it('yenileme başka kullanıcı döndürürse istek tekrarlanmaz', async () => {
-    signIn('staff')
-    mockRefresh(issue('staff', 'u2').respond)
+    signIn('account')
+    mockRefresh(issue('account', 'u2').respond)
     const authorizations = expiringEndpoint()
 
-    await expect(sessionClients.staff.get('/items')).rejects.toMatchObject({
+    await expect(sessionClients.account.get('/items')).rejects.toMatchObject({
       status: 401,
     })
     expect(authorizations).toHaveLength(1)
-    expect(sessionStore.subject('staff')).toBe('u2')
+    expect(sessionStore.subject('account')).toBe('u2')
   })
 
   it('süresi dolmak üzere olan token istekten önce yenilenir', async () => {
-    signIn('staff', makeToken('staff', { exp: soon() }))
-    const { accessToken, respond } = issue('staff')
+    signIn('account', makeToken('account', { exp: soon() }))
+    const { accessToken, respond } = issue('account')
     mockRefresh(respond)
     const authorizations: (string | null)[] = []
     server.use(
@@ -117,7 +117,7 @@ describe('sessiz yenileme', () => {
       }),
     )
 
-    await sessionClients.staff.get('/items')
+    await sessionClients.account.get('/items')
     expect(authorizations).toEqual([`Bearer ${accessToken}`])
   })
 
@@ -126,14 +126,14 @@ describe('sessiz yenileme', () => {
     [500, 'INTERNAL_SERVER_ERROR'],
     [403, 'FORBIDDEN'],
   ])('yenileme %i dönerse oturum kapanmaz', async (status, code) => {
-    signIn('staff')
+    signIn('account')
     mockRefresh(() => apiError(status, code))
     expiringEndpoint()
 
-    await expect(sessionClients.staff.get('/items')).rejects.toMatchObject({
+    await expect(sessionClients.account.get('/items')).rejects.toMatchObject({
       status,
     })
-    expect(sessionStore.hint('staff')).not.toBeNull()
+    expect(sessionStore.hint('account')).not.toBeNull()
   })
 
   it.each([
@@ -158,23 +158,23 @@ describe('sessiz yenileme', () => {
   })
 
   it('beklerken çıkış yapılırsa geciken yanıt oturumu geri açmaz', async () => {
-    signIn('staff')
+    signIn('account')
     let release = () => {}
     const gate = new Promise<void>((resolve) => (release = resolve))
-    const { respond } = issue('staff')
+    const { respond } = issue('account')
     const calls = mockRefresh(async () => {
       await gate
       return respond()
     })
 
-    const request = refreshSession('staff')
+    const request = refreshSession('account')
     await vi.waitFor(() => expect(calls).toHaveLength(1))
-    sessionStore.signOut('staff')
+    sessionStore.signOut('account')
     release()
 
     await expect(request).resolves.toBeNull()
-    expect(sessionStore.hint('staff')).toBeNull()
-    expect(sessionStore.peek('staff')).toBeNull()
+    expect(sessionStore.hint('account')).toBeNull()
+    expect(sessionStore.peek('account')).toBeNull()
   })
 
   it('logout sunucuya bildirir; ulaşılamazsa oturum açık kalır', async () => {

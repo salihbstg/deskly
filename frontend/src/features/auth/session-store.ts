@@ -134,7 +134,7 @@ export const sessionStore = {
 
   contextCompany: (type: SessionType) => read(contextKey(type)),
 
-  set(type: SessionType, token: string, viaAccount = false) {
+  set(type: SessionType, token: string) {
     const claims = decodeToken(token)
     if (claims?.type !== type || claims.exp * 1000 <= Date.now()) {
       throw new Error(
@@ -153,7 +153,8 @@ export const sessionStore = {
     if (claims.companyId) {
       localStorage.setItem(companyKey(type), claims.companyId)
     }
-    if (viaAccount && claims.companyId) {
+    // Personel ve müşteri token'ı her zaman hesap oturumundan türer.
+    if ((type === 'staff' || type === 'customer') && claims.companyId) {
       localStorage.setItem(contextKey(type), claims.companyId)
     } else {
       localStorage.removeItem(contextKey(type))
@@ -190,15 +191,6 @@ export const sessionStore = {
   guestDraft: () => guestDraft,
 
   lastCompanyId: (type: SessionType) => read(companyKey(type)),
-
-  /** Oturum açılmadan da (ör. kayıt sonrası) giriş sayfası bulunabilsin. */
-  rememberCompany(type: SessionType, companyId: string) {
-    try {
-      localStorage.setItem(companyKey(type), companyId)
-    } catch {
-      // Yalnızca kolaylık bilgisidir.
-    }
-  },
 
   /** Bu sekmedeki ve diğer sekmelerdeki değişiklikleri bildirir. */
   subscribe(listener: Listener) {

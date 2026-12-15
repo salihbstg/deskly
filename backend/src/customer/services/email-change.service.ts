@@ -25,7 +25,6 @@ const REQUESTER_TYPES = [
   NotificationType.TICKET_CREATED,
   NotificationType.NEW_MESSAGE,
   NotificationType.STATUS_CHANGED,
-  NotificationType.CUSTOMER_LOGIN,
   NotificationType.TICKET_VERIFICATION,
 ];
 
@@ -162,7 +161,6 @@ export class EmailChangeService {
       );
     }
     await this.tokens.expireAll(manager, companyId, oldEmails, [
-      VerificationPurpose.CUSTOMER_LOGIN,
       VerificationPurpose.TICKET_ACCESS,
       VerificationPurpose.TICKET_CREATION,
     ]);

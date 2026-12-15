@@ -14,7 +14,6 @@ import { Ticket } from '../ticket/entities/ticket.entity.js';
 import { User } from '../user/entities/user.entity.js';
 import { MembershipController } from './controllers/membership.controller.js';
 import { AccountController } from './controllers/account.controller.js';
-import { AuthController } from './controllers/auth.controller.js';
 import { MeController } from './controllers/me.controller.js';
 import { TicketAccessController } from './controllers/ticket-access.controller.js';
 import { SessionController } from './controllers/session.controller.js';
@@ -25,7 +24,6 @@ import { AuthGuard } from './guards/auth.guard.js';
 import { AccountService } from './services/account.service.js';
 import { AccountEmailService } from './services/account-email.service.js';
 import { MembershipService } from './services/membership.service.js';
-import { AuthService } from './services/auth.service.js';
 import { SessionService } from './services/session.service.js';
 import { SessionCookies } from './session-cookies.js';
 import { TicketAccessService } from './services/ticket-access.service.js';
@@ -63,7 +61,6 @@ import { TicketAccessService } from './services/ticket-access.service.js';
     RateLimitModule,
   ],
   controllers: [
-    AuthController,
     TicketAccessController,
     SessionController,
     AccountController,
@@ -71,7 +68,6 @@ import { TicketAccessService } from './services/ticket-access.service.js';
     MembershipController,
   ],
   providers: [
-    AuthService,
     TicketAccessService,
     AccountService,
     AccountEmailService,

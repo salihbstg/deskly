@@ -44,6 +44,12 @@ async function refresh(type: SessionType, ticketId?: string) {
   const hint = sessionStore.hint(type)
   const generation = sessionStore.generation(type)
   const companyId = sessionStore.contextCompany(type)
+  const member = type === 'staff' || type === 'customer'
+  // Bağlamı olmayan (eski) üyelik izi yenilenemez.
+  if (member && !companyId) {
+    if (hint !== null) sessionStore.end(type, hint)
+    return null
+  }
   try {
     const { accessToken } = companyId
       ? await contextToken(type, companyId)
@@ -54,7 +60,7 @@ async function refresh(type: SessionType, ticketId?: string) {
         )
     // Beklerken çıkış yapıldıysa yanıt yok sayılır.
     if (sessionStore.generation(type) !== generation) return null
-    sessionStore.set(type, accessToken, companyId !== null)
+    sessionStore.set(type, accessToken)
     return accessToken
   } catch (error) {
     // Ağ, 429 veya sunucu hatası oturumun bittiğini göstermez.
@@ -170,7 +176,7 @@ export async function ensureSession(
  */
 export async function logout(type: SessionType): Promise<void> {
   // Hesaptan açılan panelden çıkış hesap oturumunu kapatır.
-  if (sessionStore.contextCompany(type)) return logout('account')
+  if (type === 'staff' || type === 'customer') return logout('account')
   const ticketId =
     type === 'guest' ? (sessionStore.subject(type) ?? undefined) : undefined
   await api.post<void>('/auth/logout', { type, ticketId }, SESSION_REQUEST)

@@ -121,7 +121,14 @@ export class AuthGuard implements CanActivate {
 
     if (payload.type === 'guest') {
       const { sub, companyId, ticketId } = payload;
-      if (!(await this.sessionAllows(payload, null))) {
+      // sid yoksa TypeORM koşulu yok sayardı.
+      if (
+        !payload.sid ||
+        !(await this.sessions.existsBy({
+          ...liveSession(payload),
+          id: payload.sid,
+        }))
+      ) {
         throw new UnauthorizedException();
       }
       // ticketId yoksa TypeORM koşulu yok sayardı.
@@ -153,7 +160,7 @@ export class AuthGuard implements CanActivate {
     if (payload.type === 'staff') {
       const user = await this.users.findOneBy(where);
       const session =
-        user && (await this.sessionAllows(payload, user.accountId));
+        user && (await this.membershipSession(payload.sid, user.accountId));
       if (user && session) {
         const { id, companyId, role } = user;
         return { type: 'staff', id, companyId, role, ...session };
@@ -161,7 +168,10 @@ export class AuthGuard implements CanActivate {
     } else if (payload.type === 'customer') {
       const customer = await this.customers.findOneBy(where);
       if (customer && customer.sessionVersion === (payload.ver ?? 0)) {
-        const session = await this.sessionAllows(payload, customer.accountId);
+        const session = await this.membershipSession(
+          payload.sid,
+          customer.accountId,
+        );
         const { id, companyId } = customer;
         if (session) return { type: 'customer', id, companyId, ...session };
       }
@@ -170,22 +180,15 @@ export class AuthGuard implements CanActivate {
   }
 
   /**
-   * Token'ın oturumu ya üyeliğin kendi oturumudur (magic link) ya da üyeliğin
-   * bağlı olduğu hesabın oturumu. Bağ kalkınca ikinciler hemen geçersizleşir.
+   * Personel ve müşteri token'ı yalnızca üyeliğin bağlı olduğu hesabın
+   * oturumuyla geçer; bağ kalkınca hemen geçersizleşir.
    */
-  private async sessionAllows(
-    payload: JwtPayload | GuestJwtPayload,
-    accountId: string | null,
-  ): Promise<{ sessionId?: string; accountId?: string } | null> {
-    const { sid } = payload;
-    // sid taşımayan token'lar en fazla access token ömrü kadar yaşar.
-    if (sid === undefined) return {};
-    if (await this.sessions.existsBy({ ...liveSession(payload), id: sid })) {
-      return { sessionId: sid };
-    }
-    const viaAccount =
-      accountId !== null && (await this.liveAccount(accountId, sid));
-    return viaAccount ? { sessionId: sid, accountId } : null;
+  private async membershipSession(sid: string, accountId: string | null) {
+    // sid yoksa TypeORM koşulu yok sayardı.
+    if (!sid || accountId === null) return null;
+    return (await this.liveAccount(accountId, sid))
+      ? { sessionId: sid, accountId }
+      : null;
   }
 
   private async liveAccount(sub: string, sid: string): Promise<boolean> {

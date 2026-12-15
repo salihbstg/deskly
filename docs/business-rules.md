@@ -257,7 +257,7 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
 - Müşteriler farklı şirketlerle bağımsız destek süreçleri yürütebilir.
 - Kişi, doğruladığı e-posta adresi ve parolayla sistem genelinde tek bir hesap açabilir. Hesap tek başına hiçbir şirket verisine erişim vermez; şirket kayıtları yalnızca kişinin onayıyla bağlanır.
 - Şirket yalnızca doğrulanmış bir hesapla açılır. Kurucunun e-postası hesabın adresidir ve kurucu kaydı hesaba bağlanır; bağlı personel kaydının e-postası şirket tarafından değiştirilemez.
-- Kişi, aynı adresle kayıtlı üyeliklerini tek tek onaylar veya reddeder; onay ekranı yalnızca şirket adını ve üyelik türünü gösterir. Giriş merkezidir, çalışılacak şirket girişten sonra seçilir.
+- Kişi, aynı adresle kayıtlı üyeliklerini tek tek onaylar veya reddeder; onay ekranı yalnızca şirket adını ve üyelik türünü gösterir. Giriş merkezidir ve personel ile müşteri için tek giriş yöntemi e-posta ve paroladır; çalışılacak şirket girişten sonra seçilir. Misafir erişimi hesaptan ayrıdır ve tek kullanımlık e-posta bağlantısıyla sürer.
 - Hesap e-postası, yeni adres doğrulanınca bağlı tüm üyeliklerle birlikte değişir; bir şirkette çakışma varsa hiçbiri değişmez. Adresin engelli olduğu şirketteki müşteri üyeliği hesaptan ayrılır, engel yeni adrese taşınmaz.
 - Şirket bir müşteri üyeliğini kapatabilir; bu yalnızca o şirketi etkiler. Şirketin bağlı müşterinin adresini değiştirmesi (müşteri doğrulayınca) hesap bağını kaldırır.
 - Ticket durum değişiklikleri kayıt altında tutulur.

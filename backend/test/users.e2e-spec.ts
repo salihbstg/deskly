@@ -80,12 +80,11 @@ describe('Users (e2e)', () => {
 
   it('hesaba bağlı üyeliğin e-postası değiştirilemez', async () => {
     const company = await seed.company();
-    const account = await seed.account();
-    await seed.sql('UPDATE users SET email=$1, account_id=$2 WHERE id=$3', [
-      account.email,
-      account.id,
-      company.founderId,
-    ]);
+    // Kurucunun token'ı hesabından türer; üyeliği zaten bağlıdır.
+    const [account] = await seed.sql(
+      'SELECT email, account_id AS id FROM users WHERE id=$1',
+      [company.founderId],
+    );
     const patch = (body: object) =>
       http().patch(`/users/${company.founderId}`).set(company.auth).send(body);
 

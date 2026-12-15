@@ -21,7 +21,6 @@ import { TokenService } from '../../email/services/token.service.js';
 import { User } from '../../user/entities/user.entity.js';
 import { Account } from '../entities/account.entity.js';
 import { verifyPassword } from '../password.js';
-import { revokeStaffSessions } from '../session-revocation.js';
 import { SessionService } from './session.service.js';
 
 const invalidLink = () =>
@@ -208,13 +207,6 @@ export class AccountEmailService {
       throw conflict(`${name}: bu adres şirkette zaten kayıtlı.`);
     }
     await manager.update(User, id, { email });
-    await revokeStaffSessions(manager, companyId, id);
-    await this.tokens.expireAll(
-      manager,
-      companyId,
-      [oldEmail],
-      [VerificationPurpose.STAFF_LOGIN],
-    );
     // Bekleyen çalışan bildirimleri yeni adrese gider.
     await manager.query(
       `UPDATE email_notifications n SET recipient_email = $3, updated_at = now()

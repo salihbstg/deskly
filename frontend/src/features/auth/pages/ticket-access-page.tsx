@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 
 import { LoadingState } from '@/components/shared/loading-state'
 
-import { createSession } from '../api'
+import { createGuestSession } from '../api'
 import { LinkConfirm } from '../link-confirm'
 import { consumeReturnTo } from '../return-to'
 import { ensureSession } from '../session-refresh'
@@ -32,12 +32,10 @@ export function TicketAccessPage() {
       actionLabel="Talebi aç"
       token={token}
       action={async (value) => {
-        const { accessToken } = await createSession('guest', value)
+        const { accessToken } = await createGuestSession(value)
         sessionStore.set('guest', accessToken)
       }}
-      onDone={() =>
-        void navigate(consumeReturnTo('guest'), { replace: true })
-      }
+      onDone={() => void navigate(consumeReturnTo('guest'), { replace: true })}
     />
   )
 }

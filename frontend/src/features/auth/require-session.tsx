@@ -11,7 +11,7 @@ import { ApiError } from '@/lib/api/api-error'
 import { PrincipalContext, useStaffPrincipal } from './principal'
 import { rememberReturnTo } from './return-to'
 import { sessionStore } from './session-store'
-import { signInPath } from './sign-in-path'
+import { guestAccessPath } from './sign-in-path'
 import type { SessionType, StaffRole } from './types'
 import { useSession } from './use-session'
 
@@ -69,20 +69,21 @@ export function RequireSession({
   }
 }
 
-/** Gidilecek giriş sayfası; şirket girişinde şirket bilinmiyorsa null. */
+/** Gidilecek giriş sayfası; misafirde şirket bilinmiyorsa null. */
 function signInTarget(type: SessionType) {
-  if (type === 'account') return '/login'
-  // Hesabı açık kişi yeni bağlantı istemez, şirketini seçer.
+  if (type === 'guest') {
+    const companyId = sessionStore.lastCompanyId(type)
+    return companyId ? guestAccessPath(companyId) : null
+  }
+  // Hesabı açık kişi yeniden parola girmez, şirketini seçer.
   if (
-    type !== 'guest' &&
+    type !== 'account' &&
     !sessionStore.isSignedOut(type) &&
     sessionStore.hint('account')
   ) {
     return '/select?choose=1'
   }
-  const companyId = sessionStore.lastCompanyId(type)
-  if (companyId) return signInPath(type, companyId)
-  return type === 'guest' ? null : '/login'
+  return '/login'
 }
 
 /** Giriş sayfası biliniyorsa yönlendirir, bilinmiyorsa açıklar. */
@@ -104,7 +105,7 @@ function SignInRedirect({ type }: { type: SessionType }) {
       <EmptyState
         icon={Lock}
         title="Oturum açmanız gerekiyor"
-        description="Şirketinizin giriş sayfasını veya e-postanızdaki bağlantıyı kullanın."
+        description="E-postanızdaki erişim bağlantısını kullanın."
       />
     </main>
   )

@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
-import { Link, useLocation, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 
 import { FormError } from '@/components/shared/form-error'
 import { Button } from '@/components/ui/button'
@@ -27,30 +27,12 @@ const PAGES: Record<
     other?: { path: string; label: string }
   }
 > = {
-  staff: {
-    title: 'Personel girişi',
-    description:
-      'E-posta adresinize tek kullanımlık giriş bağlantısı gönderilir.',
-    submit: 'Giriş bağlantısı gönder',
-    validity: '15 dakika',
-  },
-  customer: {
-    title: 'Müşteri girişi',
-    description:
-      'E-posta adresinize tek kullanımlık giriş bağlantısı gönderilir.',
-    submit: 'Giriş bağlantısı gönder',
-    validity: '15 dakika',
-    other: {
-      path: 'access',
-      label: 'Misafir olarak talep açtıysanız erişim bağlantısı isteyin',
-    },
-  },
   access: {
     title: 'Erişim bağlantısı',
     description: 'Açık destek talebinizi görüntülemek için bağlantı isteyin.',
     submit: 'Erişim bağlantısı gönder',
     validity: '7 gün',
-    other: { path: 'login', label: 'Müşteri hesabınız varsa giriş yapın' },
+    other: { path: '/login', label: 'Müşteri hesabınız varsa giriş yapın' },
   },
   verify: {
     title: 'Adres doğrulama',
@@ -72,7 +54,9 @@ export function RequestLinkPage({ kind }: { kind: LinkKind }) {
     <CompanyPage companyId={companyId} title={title}>
       {(company) =>
         // Backend bu modlarda doğrulama e-postasını sessizce göndermez.
-        kind === 'verify' && company && company.customerAccessMode !== 'OPEN' ? (
+        kind === 'verify' &&
+        company &&
+        company.customerAccessMode !== 'OPEN' ? (
           <div className="space-y-4 text-sm">
             <p role="status">
               {company.customerAccessMode === 'RESTRICTED'
@@ -80,7 +64,7 @@ export function RequestLinkPage({ kind }: { kind: LinkKind }) {
                 : 'Bu şirkette talep açma henüz desteklenmiyor.'}
             </p>
             <Button asChild className="w-full">
-              <Link to={`${base}/login`}>Müşteri girişi</Link>
+              <Link to="/login">Müşteri girişi</Link>
             </Button>
           </div>
         ) : (
@@ -94,7 +78,11 @@ export function RequestLinkPage({ kind }: { kind: LinkKind }) {
             {other && (
               <p className="text-center text-sm">
                 <Link
-                  to={`${base}/${other.path}`}
+                  to={
+                    other.path.startsWith('/')
+                      ? other.path
+                      : `${base}/${other.path}`
+                  }
                   className="text-primary underline-offset-4 hover:underline"
                 >
                   {other.label}
@@ -118,8 +106,6 @@ function RequestLinkForm({
   // React Hook Form formState'i yerinde değiştirir; derleyici önbelleğe almasın.
   'use no memo'
   const { description, submit, validity } = PAGES[kind]
-  // Kayıt sonrası kurucunun adresi yeniden yazdırılmaz.
-  const state = useLocation().state as { email?: unknown } | null
   const {
     register,
     handleSubmit,
@@ -127,9 +113,7 @@ function RequestLinkForm({
     formState: { errors },
   } = useForm({
     resolver: zodResolver(schema),
-    defaultValues: {
-      email: typeof state?.email === 'string' ? state.email : '',
-    },
+    defaultValues: { email: '' },
   })
   const mutation = useMutation({
     mutationFn: (email: string) => requestLink(kind, companyId, email),
