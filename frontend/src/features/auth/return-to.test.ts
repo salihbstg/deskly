@@ -26,10 +26,15 @@ describe('returnTo', () => {
     expect(safeReturnTo(value, 'staff')).toBe('/app')
   })
 
-  it('şirket kaydı yalnızca hesap oturumunun dönüş yoludur', () => {
-    expect(safeReturnTo('/register', 'account')).toBe('/register')
+  it('şirket kaydı hesap girişinden sonra dönüş yolu olamaz', () => {
+    expect(safeReturnTo('/register', 'account')).toBe('/select')
     expect(safeReturnTo('/register/x', 'account')).toBe('/select')
     expect(safeReturnTo('/register', 'staff')).toBe('/app')
+  })
+
+  it('eski /register kaydı girişten sonra şirket seçimine gider', () => {
+    rememberReturnTo('account', '/register')
+    expect(consumeReturnTo('account')).toBe('/select')
   })
 
   it('kayıt bir kez kullanılır ve bir saat sonra geçersizdir', () => {

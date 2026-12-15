@@ -8,11 +8,12 @@ const AREAS: Record<
   staff: { root: '/app', home: '/app' },
   customer: { root: '/portal', home: '/portal' },
   guest: { root: '/guest', home: '/guest/ticket' },
-  // Girişten sonra şirket seçilir; şirket kaydı da hesap oturumu ister.
+  // Girişten sonra şirket seçilir. Şirket oluşturma kullanıcının açık seçimiyle
+  // başlar; giriş sonrası dönüş adresi olamaz.
   account: {
     root: '/account',
     home: '/select',
-    also: ['/register', '/select'],
+    also: ['/select'],
   },
 }
 

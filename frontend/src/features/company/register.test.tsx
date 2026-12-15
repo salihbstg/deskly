@@ -74,7 +74,7 @@ describe('şirket kaydı', () => {
     expect(screen.queryByLabelText('Şirket adı')).not.toBeInTheDocument()
   })
 
-  it('hesap girişinden sonra forma döner', async () => {
+  it('hesap girişinden sonra şirket formuna değil şirket seçimine gider', async () => {
     mockAccountMe()
     server.use(
       http.post('*/api/auth/account/sessions', () =>
@@ -95,8 +95,8 @@ describe('şirket kaydı', () => {
     await userEvent.type(screen.getByLabelText('Parola'), 'gizli-parola-1')
     await userEvent.click(screen.getByRole('button', { name: 'Giriş yap' }))
 
-    expect(await screen.findByLabelText('Şirket adı')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/register')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/select'))
+    expect(screen.queryByLabelText('Şirket adı')).not.toBeInTheDocument()
   })
 
   it('boş formu göndermez', async () => {

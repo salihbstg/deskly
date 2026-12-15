@@ -11,7 +11,6 @@ import { SubmitButton } from '@/components/shared/submit-button'
 import { TextField } from '@/components/shared/text-field'
 import { Button } from '@/components/ui/button'
 import { enterContext } from '@/features/auth/api'
-import { rememberReturnTo } from '@/features/auth/return-to'
 import { SignOutButton } from '@/features/auth/sign-out-button'
 import { useSession } from '@/features/auth/use-session'
 import { ApiError } from '@/lib/api/api-error'
@@ -48,9 +47,6 @@ export function RegisterPage() {
 }
 
 function AccountRequired() {
-  // Hesap kurulumu veya girişten sonra bu sayfaya dönülür.
-  const remember = () => rememberReturnTo('account', '/register')
-
   return (
     <div className="space-y-4">
       <PageHeader
@@ -58,14 +54,10 @@ function AccountRequired() {
         description="Şirket açmadan önce e-posta adresinizi doğrulayan bir hesap gerekir."
       />
       <Button asChild className="w-full">
-        <Link to="/account/register" onClick={remember}>
-          Hesap oluştur
-        </Link>
+        <Link to="/account/register">Hesap oluştur</Link>
       </Button>
       <Button asChild variant="outline" className="w-full">
-        <Link to="/login" onClick={remember}>
-          Hesabım var, giriş yap
-        </Link>
+        <Link to="/login">Hesabım var, giriş yap</Link>
       </Button>
     </div>
   )
