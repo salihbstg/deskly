@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 
 import { ErrorState } from '@/components/shared/error-state'
 import { FormError } from '@/components/shared/form-error'
@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/shared/page-header'
 import { SubmitButton } from '@/components/shared/submit-button'
 import { TextField } from '@/components/shared/text-field'
 import { Button } from '@/components/ui/button'
+import { enterContext } from '@/features/auth/api'
 import { rememberReturnTo } from '@/features/auth/return-to'
 import { sessionStore } from '@/features/auth/session-store'
 import { SignOutButton } from '@/features/auth/sign-out-button'
@@ -63,15 +64,10 @@ function AccountRequired() {
         </Link>
       </Button>
       <Button asChild variant="outline" className="w-full">
-        <Link to="/account/login" onClick={remember}>
+        <Link to="/login" onClick={remember}>
           Hesabım var, giriş yap
         </Link>
       </Button>
-      <p className="text-center text-sm">
-        <Link to="/login" className="text-primary underline underline-offset-4">
-          Şirketiniz zaten kayıtlı mı? Giriş yapın
-        </Link>
-      </p>
     </div>
   )
 }
@@ -145,8 +141,8 @@ function CompanyForm({ email }: { email: string }) {
         <FormError error={error}>
           {outcomeUnknown && (
             <p>
-              Şirket oluşturulmuş olabilir. Yeniden denemeden önce e-postanızla
-              giriş bağlantısı istemeyi deneyin.
+              Şirket oluşturulmuş olabilir. Yeniden denemeden önce Şirketlerim
+              ekranını kontrol edin.
             </p>
           )}
         </FormError>
@@ -159,27 +155,32 @@ function CompanyForm({ email }: { email: string }) {
   )
 }
 
-/** Kayıt personel oturumu açmaz: giriş bağlantısı ayrıca istenir. */
 function Registered({ company }: { company: CreatedCompany }) {
+  const navigate = useNavigate()
+  const open = useMutation({
+    mutationFn: async () => {
+      await enterContext('staff', company.id)
+      await navigate('/app')
+    },
+  })
+
   return (
     <div className="space-y-4">
       <PageHeader title="Şirketiniz oluşturuldu" description={company.name} />
-      <p role="status" className="text-sm">
-        Panele girmek için kurucu e-postanızla bir giriş bağlantısı isteyin.
-      </p>
       <PortalAddress companyId={company.id} />
       <p className="text-sm text-muted-foreground">
-        Bu adresi saklayın; giriş için gerekir. Müşteri erişimi "kısıtlı" modda
+        Müşterileriniz bu adresi kullanır. Müşteri erişimi "kısıtlı" modda
         başlar; Şirket Ayarları'ndan değiştirebilirsiniz.
       </p>
-      <Button asChild className="w-full">
-        <Link
-          to={`/c/${company.id}/staff-login`}
-          state={{ email: company.founder.email }}
-        >
-          Giriş bağlantısı iste
-        </Link>
-      </Button>
+      <FormError error={open.error} />
+      <SubmitButton
+        type="button"
+        className="w-full"
+        pending={open.isPending}
+        onClick={() => open.mutate()}
+      >
+        Panele git
+      </SubmitButton>
     </div>
   )
 }

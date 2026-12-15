@@ -92,7 +92,7 @@ export function AccountLinkPage({ kind }: { kind: 'setup' | 'reset' }) {
       )}
       <p className="text-center text-sm">
         <Link
-          to="/account/login"
+          to="/login"
           className="text-primary underline underline-offset-4"
         >
           Hesap girişine dön

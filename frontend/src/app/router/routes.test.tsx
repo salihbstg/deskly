@@ -44,19 +44,22 @@ describe('route haritası', () => {
     ['/tickets/new', 'Yeni destek talebi'],
     ['/email-change', 'E-posta değişikliği'],
     ['/account/register', 'Hesap oluştur'],
-    ['/account/login', 'Hesap girişi'],
+    ['/account/login', 'Giriş yap'],
+    ['/account/email-change', 'Hesap e-postası'],
     ['/account/forgot-password', 'Parolamı unuttum'],
     ['/account/setup', 'Parola belirleyin'],
     ['/account/reset-password', 'Parolayı yenileyin'],
-    // Oturum yokken hesap girişine yönlenir.
-    ['/account', 'Hesap girişi'],
-    ['/c/abc/login', 'Müşteri girişi'],
-    ['/c/abc/staff-login', 'Personel girişi'],
+    // Oturum yokken girişe yönlenir.
+    ['/account', 'Giriş yap'],
+    ['/c/abc/login', 'Giriş yap'],
+    ['/c/abc/login/link', 'Müşteri girişi'],
+    ['/c/abc/staff-login', 'Giriş yap'],
+    ['/c/abc/staff-login/link', 'Personel girişi'],
     ['/c/abc/new-ticket', 'Adres doğrulama'],
     // Backend bildirim e-postalarının kullandığı iki yol.
     ['/c/abc/access', 'Erişim bağlantısı'],
-    // Oturum yokken müşteri girişine yönlenir.
-    ['/c/abc/tickets/1', 'Müşteri girişi'],
+    // Oturum yokken merkezi girişe yönlenir.
+    ['/c/abc/tickets/1', 'Giriş yap'],
     ['/app', 'Genel Bakış'],
     ['/app/tickets', 'Talepler'],
     [`/app/tickets/${TICKET_ID}`, 'Fatura hatası'],

@@ -1,5 +1,12 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsString, Length, MaxLength } from 'class-validator';
+import {
+  IsEmail,
+  IsIn,
+  IsString,
+  IsUUID,
+  Length,
+  MaxLength,
+} from 'class-validator';
 import { toNormalizedEmail } from '../../common/normalize-email.js';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../password.js';
 
@@ -27,4 +34,18 @@ export class SetPasswordDto {
     message: `Parola ${PASSWORD_MIN_LENGTH}-${PASSWORD_MAX_LENGTH} karakter olmalıdır.`,
   })
   password: string;
+}
+
+export class TokenDto {
+  @IsString()
+  @Length(20, 200, { message: 'Geçersiz token.' })
+  token: string;
+}
+
+export class MembershipDto {
+  @IsIn(['staff', 'customer'])
+  type: 'staff' | 'customer';
+
+  @IsUUID()
+  companyId: string;
 }

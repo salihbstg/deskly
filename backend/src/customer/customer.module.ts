@@ -23,6 +23,6 @@ import { EmailChangeService } from './services/email-change.service.js';
     EmailChangeController,
   ],
   providers: [CustomerService, BlockedEmailService, EmailChangeService],
-  exports: [BlockedEmailService],
+  exports: [BlockedEmailService, EmailChangeService],
 })
 export class CustomerModule {}

@@ -33,7 +33,7 @@ Aşama aşama ilerlenir: yalnızca istenen aşama uygulanır, bitince rapor veri
 | A1 | Sunucu oturumu, refresh, rotation, logout | - | Tamamlandı (2026-12-15) |
 | A2 | `accounts`, e-posta doğrulama, parola, sıfırlama; hesap hiçbir şirket verisine erişim vermez | A1 | Tamamlandı, onaylandı (2026-12-15) |
 | A3 | Doğrulanmış hesapla şirket kaydı (`users.account_id`); doğrulanmadan şirket açılamaz | A2 | Tamamlandı, Docker + tarayıcıda doğrulandı, onaylandı (2026-12-15) |
-| A4 | Üyelik onayı (`customers.account_id`), merkezi giriş, şirket seçimi, müşteri üyeliği iptali (yalnızca o şirket), hesap e-postası değiştirme | A3 | Başlamadı |
+| A4 | Üyelik onayı (`customers.account_id`), merkezi giriş, şirket seçimi, müşteri üyeliği iptali (yalnızca o şirket), hesap e-postası değiştirme | A3 | Tamamlandı, Docker + tarayıcıda doğrulandı, onaylandı (2026-12-15) |
 | A5 | Bildirimden girişten sonra aynı ticket'a dönüş | A4 | Başlamadı |
 | A6 | Personel/müşteri magic link girişini kaldırma, `sid` zorunlu; misafir bağlantıları kalır | A5 + geçiş süresi | Başlamadı |
 
@@ -43,8 +43,9 @@ Aşama aşama ilerlenir: yalnızca istenen aşama uygulanır, bitince rapor veri
 - Rate limit bellek içi (tek backend örneği).
 - Hesap girişi adres başına 15 dk'da 10 denemeyle sınırlı: başkası bu hakkı tüketip kişiyi geçici olarak kilitleyebilir.
 - Hesap silme/pasifleştirme ucu ve oturum açıkken parola değiştirme yok; sızmış parola listesi denetimi yok.
-- Hesap sayfalarına menüden bağlantı yok; yalnızca `/register` yönlendirir.
-- A4'e kadar hesaba bağlı üyeliğin e-postası değiştirilemez (A4'ün bu reddi A3'e alındı); hesap e-postası değiştirme A4'te.
-- A3 öncesi açılan şirketlerin kurucuları hesaba bağlı değil (A4'te kişinin onayıyla).
+- Onay ekranında reddedilen üyelik arayüzden geri alınamaz; şirket adresi değiştirirse yeniden sorulur.
+- Hesap e-postası değişince eski adrese uyarı gönderilmez.
+- Hesaptan açılan panelden çıkış, o tarayıcıdaki hesap oturumunu ve diğer paneli de kapatır. Tarayıcı başına aynı anda tek personel ve tek müşteri bağlamı vardır (sekmeler paylaşır).
+- A3 öncesi kurucular ve mevcut kullanıcılar üyeliklerini hesap açıp onaylayarak bağlar; o zamana kadar yalnızca e-posta bağlantısıyla girer (arayüzde yalnızca eski şirket giriş adresinden ulaşılır).
 - HTTPS yalnızca kendinden imzalı sertifikalı TLS proxy ile, veritabanı yükseltmesi yalnızca sentetik veriyle doğrulandı. Gerçek sertifika, gerçek Resend teslimi ve production verisi denenmedi; Safari/Firefox denenmedi.
-- Müşteri üyeliği iptali ucu yok (A4).
+- Kapatılan müşteri üyeliği misafir erişim bağlantılarını etkilemez (mevcut davranış).

@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
@@ -13,6 +13,7 @@ import {
   makeToken,
   principals,
   signIn,
+  mockMe,
 } from '@/test/session'
 
 const created = {
@@ -110,7 +111,7 @@ describe('şirket kaydı', () => {
     expect(calls).toEqual([])
   })
 
-  it('e-postayı göndermeden tek istek atar, girişe yönlendirir', async () => {
+  it('e-postayı göndermeden tek istek atar, panele geçirir', async () => {
     const token = signInAccount()
     mockCompany('RESTRICTED')
     const calls = mockRegister(() =>
@@ -137,13 +138,20 @@ describe('şirket kaydı', () => {
       `${window.location.origin}/c/${COMPANY_ID}`,
     )
 
-    await userEvent.click(
-      screen.getByRole('link', { name: 'Giriş bağlantısı iste' }),
+    const contexts: unknown[] = []
+    server.use(
+      http.post('*/api/auth/context', async ({ request }) => {
+        contexts.push(await request.json())
+        return HttpResponse.json({
+          accessToken: makeToken('staff'),
+          tokenType: 'Bearer',
+        })
+      }),
     )
-    expect(await screen.findByLabelText('E-posta')).toHaveValue(
-      'ada@ornek.com',
-    )
-    expect(router.state.location.pathname).toBe(`/c/${COMPANY_ID}/staff-login`)
+    mockMe(() => HttpResponse.json(principals.staff()))
+    await userEvent.click(screen.getByRole('button', { name: 'Panele git' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app'))
+    expect(contexts).toEqual([{ type: 'staff', companyId: COMPANY_ID }])
   })
 
   it('backend alan hatasını ilgili alanda gösterir', async () => {

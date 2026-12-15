@@ -5,7 +5,9 @@ import { ConfirmDialog } from '@/components/shared/confirm-dialog'
 import { Button } from '@/components/ui/button'
 
 import {
+  activateCustomer,
   approveCustomer,
+  deactivateCustomer,
   blockCustomer,
   customerKeys,
   revokeApproval,
@@ -57,6 +59,22 @@ const ACTIONS = {
     description: (c) => `${c.email} yeniden talep açıp mesaj gönderebilir.`,
     done: 'Engel kaldırıldı.',
     run: (c) => unblockCustomer(c.id),
+  },
+  deactivate: {
+    label: 'Üyeliği kapat',
+    title: 'Müşteri üyeliği kapatılsın mı?',
+    description: (c) =>
+      `${c.fullName} bu şirketin portalına giremez. Kayıt ve talepleri silinmez; diğer şirketler etkilenmez.`,
+    done: 'Müşteri üyeliği kapatıldı.',
+    run: (c) => deactivateCustomer(c.id),
+    destructive: true,
+  },
+  activate: {
+    label: 'Üyeliği aç',
+    title: 'Müşteri üyeliği açılsın mı?',
+    description: (c) => `${c.fullName} portala yeniden girebilir.`,
+    done: 'Müşteri üyeliği açıldı.',
+    run: (c) => activateCustomer(c.id),
   },
   cancelEmail: {
     label: 'E-posta değişikliğini iptal et',

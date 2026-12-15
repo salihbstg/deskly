@@ -63,7 +63,7 @@ Global `AuthGuard` her istekte şu sırayla çalışır:
 1. `@Public()` varsa geçer.
 2. `@AllowAnonymous()` varsa ve `Authorization` başlığı **yoksa** geçer (yalnızca `POST /tickets`).
 3. Bearer biçimi, imza ve süre kontrolü. Süre dolmuşsa `401 TOKEN_EXPIRED`; biçim veya imza hatasıysa `401 INVALID_TOKEN`; başlık yoksa `401 UNAUTHORIZED`.
-4. Hesap token'ında `sid` oturumu ve hesabın aktifliği; diğerlerinde şirket aktif mi ve `sid` oturumu geçerli mi kontrolü. Değilse `401`.
+4. Hesap token'ında `sid` oturumu ve hesabın aktifliği; diğerlerinde şirket aktif mi ve `sid` oturumu geçerli mi kontrolü. Personel ve müşteride `sid`, üyeliğin kendi oturumu veya üyeliğin bağlı olduğu hesabın oturumu olabilir. Değilse `401`.
 5. Tür kontrolü:
    - Misafir: `sub === ticketId`, ticket şirkette var, `access_version` eşleşiyor ve `CLOSED` değil. Ticket `CLOSED` ise (token'ın diğer tüm kontrolleri geçtiği halde) `401 TICKET_CLOSED`; diğer durumlarda `401 UNAUTHORIZED`. Bu kural misafir token'ıyla yapılan her isteğe (`/me`, `/my/tickets/...`) uygulanır.
    - Personel: `users` tablosunda `id + companyId + isActive`.
@@ -238,7 +238,7 @@ Giriş uçları (3, 4, 7) sunucuda bir oturum açar. İstek `X-Deskly-CSRF: 1` b
 
 ## Hesap (account)
 
-Sistem genelindeki kimlik; e-posta benzersizdir. Hesap oturumu **hiçbir şirket verisine erişim vermez**; yalnızca [şirket açabilir](#10-post-companies). Bu yolla açılan şirketin kurucusu hesaba bağlanır; mevcut `users` ve `customers` kayıtları bağlanmaz. Parola 10-128 karakterdir (scrypt). Bağlantılar 30 dakika geçerli ve tek kullanımlıktır.
+Sistem genelindeki kimlik; e-posta benzersizdir. Hesap token'ı **hiçbir şirket verisine erişim vermez**; [şirket açabilir](#10-post-companies), üyeliklerini yönetebilir ve seçtiği üyelik için [ayrı bir token](#üyelikler-ve-şirket-bağlamı) alabilir. `users` ve `customers` kayıtları yalnızca kişinin onayıyla bağlanır. Parola 10-128 karakterdir (scrypt). Bağlantılar 30 dakika geçerli ve tek kullanımlıktır.
 
 | Uç | Body | Başarılı | Sınır (15 dk) |
 | --- | --- | --- | --- |
@@ -251,6 +251,33 @@ Sistem genelindeki kimlik; e-posta benzersizdir. Hesap oturumu **hiçbir şirket
 
 - **Hatalar:** `400 VALIDATION_ERROR`; `401 VERIFICATION_LINK_INVALID` (bağlantı geçersiz, kullanılmış veya adresin hesabı zaten var); `401 INVALID_CREDENTIALS` (yanlış parola, hesap yok veya pasif: ayırt edilmez); `429`.
 - İstek uçlarının yanıtı hesabın varlığını belli etmez.
+
+### Üyelikler ve şirket bağlamı
+
+Tümü hesap token'ı ister. Gövde `{ type: "staff" | "customer", companyId }`; hangi kaydın bağlanacağı hesabın doğrulanmış adresinden bulunur.
+
+| Uç | Başarılı | Not |
+| --- | --- | --- |
+| `GET /auth/memberships` | `200 { memberships, pending }` | Öğe: `{ type, companyId, companyName }`; bağlı personelde `role`. `pending`: aynı adresli, aktif, bağlanmamış ve reddedilmemiş kayıtlar |
+| `POST /auth/memberships/claims` | `204` | Kaydı hesaba bağlar; yinelenirse yine `204` |
+| `POST /auth/memberships/declines` | `204` | Kayıt değişmez, yeniden sorulmaz |
+| `POST /auth/context` | `200 { accessToken, tokenType }` | O üyeliğin personel veya müşteri token'ı (15 dk). Refresh çerezi yazmaz; hesap oturumuyla yeniden istenir |
+
+- **Hatalar:** `404` üyelik yok, bağlı değil, pasif veya şirket pasif; `403 REAUTH_REQUIRED` bağlamın süresi doldu (personel 7 gün boşta / girişten 30 gün; müşteri 30 / 90), parolayla yeniden giriş gerekir.
+- Bağlı hesabın oturumu kapanınca veya üyelik bağı kalkınca bağlam token'ları hemen geçersizdir. Bir üyeliğin kapatılması hesap oturumunu kapatmaz.
+- Bağlam token'ıyla `/auth/sessions` uçları hesap oturumlarını listeler ve kapatır.
+
+### Hesap e-postasını değiştirme
+
+| Uç | Body | Başarılı |
+| --- | --- | --- |
+| `POST /auth/account/email-change-requests` (hesap token'ı) | `{ email, password }`: yeni adres, mevcut parola | `202`; bağlantı yeni adrese gider (30 dk) |
+| `POST /auth/account/email-changes` | `{ token }` | `200 { detachedCompanies: string[] }` |
+
+- Onayda hesap ve bağlı tüm üyelikler tek transaction'da değişir; müşterinin açık ticket'ları taşınır, hesap ve ilgili üyelik oturumları kapanır.
+- `409 EMAIL_CHANGE_CONFLICT`: adreste başka hesap var veya bir şirkette çakışma var (mesajda şirket adı). Hiçbir şey değişmez, bağlantı tekrar denenebilir.
+- Eski veya yeni adresin engelli olduğu şirketteki müşteri üyeliği **taşınmaz, hesaptan ayrılır**: kayıt ve engel aynen kalır; şirket adı `detachedCompanies`'te döner. Engel yeni adrese taşınmaz.
+- `403 INVALID_CREDENTIALS` yanlış parola; `400` mevcut adres.
 
 ## Kimlik ve profil
 
@@ -430,6 +457,12 @@ Yetkili: FOUNDER ve EMPLOYEE. Müşteri görünümü:
 - **Kimlik:** Bearer. **Yetkili:** FOUNDER, EMPLOYEE.
 - **Başarılı:** `204 No Content`.
 - **Hatalar:** `400`, `401`, `403`, `404`.
+
+### `DELETE /customers/:id` ve `POST /customers/:id/activate`
+
+- **Kimlik:** Bearer. **Yetkili:** FOUNDER, EMPLOYEE.
+- **Başarılı:** kapatmada `204`, açmada `200` ve müşteri görünümü.
+- **Kurallar:** Kayıt silinmez. Üyelik yalnızca bu şirkette kapanır: portal oturumları hemen düşer, bekleyen e-posta değişikliği iptal edilir; hesap, diğer şirketler ve ticket'lar etkilenmez. Yeniden açma eski oturumları diriltmez.
 
 ---
 

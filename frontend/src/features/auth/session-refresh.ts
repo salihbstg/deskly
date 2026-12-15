@@ -23,22 +23,47 @@ function exclusively<T>(name: string, run: () => Promise<T>): Promise<T> {
     : run()
 }
 
+/** Hesap oturumundan, seçili üyelik için access token. */
+async function contextToken(type: SessionType, companyId: string) {
+  const account = await requestToken('account')
+  if (!account) {
+    throw new ApiError({
+      status: 401,
+      code: 'UNAUTHORIZED',
+      message: 'Oturum açmanız gerekiyor.',
+    })
+  }
+  return api.post<SessionResponse>(
+    '/auth/context',
+    { type, companyId },
+    { headers: { Authorization: `Bearer ${account}` } },
+  )
+}
+
 async function refresh(type: SessionType, ticketId?: string) {
   const hint = sessionStore.hint(type)
   const generation = sessionStore.generation(type)
+  const companyId = sessionStore.contextCompany(type)
   try {
-    const { accessToken } = await api.post<SessionResponse>(
-      '/auth/refresh',
-      { type, ticketId },
-      SESSION_REQUEST,
-    )
+    const { accessToken } = companyId
+      ? await contextToken(type, companyId)
+      : await api.post<SessionResponse>(
+          '/auth/refresh',
+          { type, ticketId },
+          SESSION_REQUEST,
+        )
     // Beklerken çıkış yapıldıysa yanıt yok sayılır.
     if (sessionStore.generation(type) !== generation) return null
-    sessionStore.set(type, accessToken)
+    sessionStore.set(type, accessToken, companyId !== null)
     return accessToken
   } catch (error) {
     // Ağ, 429 veya sunucu hatası oturumun bittiğini göstermez.
-    if (!(error instanceof ApiError) || error.status !== 401) throw error
+    // Bağlamda 403 (süre doldu) ve 404 (üyelik kalktı) da sonlandırır.
+    const ends =
+      error instanceof ApiError &&
+      (error.status === 401 ||
+        (companyId !== null && [403, 404].includes(error.status)))
+    if (!ends) throw error
     // Yalnızca yenilenmek istenen oturum kapatılır. UNAUTHORIZED süresi dolan
     // oturumu da kapsadığı için misafire yalnızca kapanma nedeni söylenir.
     if (
@@ -143,7 +168,9 @@ export async function ensureSession(
  * Sunucudaki oturumu kapatır, sonra yerel oturumu siler. Sunucuya
  * ulaşılamazsa fırlatır ve oturum açık kalır.
  */
-export async function logout(type: SessionType) {
+export async function logout(type: SessionType): Promise<void> {
+  // Hesaptan açılan panelden çıkış hesap oturumunu kapatır.
+  if (sessionStore.contextCompany(type)) return logout('account')
   const ticketId =
     type === 'guest' ? (sessionStore.subject(type) ?? undefined) : undefined
   await api.post<void>('/auth/logout', { type, ticketId }, SESSION_REQUEST)

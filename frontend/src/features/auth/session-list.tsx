@@ -32,7 +32,10 @@ export function SessionList({ type }: { type: Exclude<SessionType, 'guest'> }) {
     mutationFn: () => revokeAllSessions(type),
     onSuccess: () => {
       forgetReturnTo(type)
-      sessionStore.signOut(type)
+      // Hesaptan açılan panelde kapatılanlar hesap oturumlarıdır.
+      sessionStore.signOut(
+        sessionStore.contextCompany(type) ? 'account' : type,
+      )
     },
   })
   const error = revoke.error ?? revokeAll.error

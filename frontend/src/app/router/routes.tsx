@@ -1,5 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router'
 
+import { CentralLoginRedirect } from '@/app/router/central-login-redirect'
+
 import { GuestLayout } from '@/app/layouts/guest-layout'
 import { PortalLayout } from '@/app/layouts/portal-layout'
 import { PublicLayout } from '@/app/layouts/public-layout'
@@ -94,9 +96,9 @@ export const routes: RouteObject[] = [
           {
             path: '/login',
             lazy: async () => {
-              const { LoginPage } =
-                await import('@/features/auth/pages/login-page')
-              return { Component: LoginPage }
+              const { AccountLoginPage } =
+                await import('@/features/account/account-login-page')
+              return { Component: AccountLoginPage }
             },
           },
           {
@@ -136,16 +138,26 @@ export const routes: RouteObject[] = [
           setPasswordPage('/account/setup', 'setup'),
           setPasswordPage('/account/reset-password', 'reset'),
           {
-            path: '/account/login',
+            path: '/account/email-change',
             lazy: async () => {
-              const { AccountLoginPage } =
-                await import('@/features/account/account-login-page')
-              return { Component: AccountLoginPage }
+              const { AccountEmailChangePage } =
+                await import('@/features/account/email-change-page')
+              return { Component: AccountEmailChangePage }
             },
           },
+          { path: '/account/login', element: <CentralLoginRedirect /> },
           { path: '/c/:companyId', element: <CompanyHomePage /> },
-          requestLinkPage('/c/:companyId/login', 'customer'),
-          requestLinkPage('/c/:companyId/staff-login', 'staff'),
+          {
+            path: '/c/:companyId/login',
+            element: <CentralLoginRedirect as="customer" />,
+          },
+          {
+            path: '/c/:companyId/staff-login',
+            element: <CentralLoginRedirect as="staff" />,
+          },
+          // Hesabı olmayanlar için geçiş süresince e-posta bağlantısıyla giriş.
+          requestLinkPage('/c/:companyId/login/link', 'customer'),
+          requestLinkPage('/c/:companyId/staff-login/link', 'staff'),
           requestLinkPage('/c/:companyId/new-ticket', 'verify'),
           requestLinkPage('/c/:companyId/access', 'access'),
           {
@@ -177,6 +189,24 @@ export const routes: RouteObject[] = [
               const { AccountHomePage } =
                 await import('@/features/account/account-home-page')
               return { Component: AccountHomePage }
+            },
+          },
+        ],
+      },
+      {
+        path: '/select',
+        element: (
+          <RequireSession type="account">
+            <PublicLayout />
+          </RequireSession>
+        ),
+        children: [
+          {
+            index: true,
+            lazy: async () => {
+              const { SelectCompanyPage } =
+                await import('@/features/account/select-company-page')
+              return { Component: SelectCompanyPage }
             },
           },
         ],

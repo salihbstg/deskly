@@ -18,6 +18,7 @@ import {
   redactMailError,
 } from '../mail/mail-transport.js';
 import {
+  accountEmailChangeEmail,
   accountSetupEmail,
   customerMessageEmail,
   emailChangeEmail,
@@ -90,6 +91,10 @@ const HANDLERS = {
   [NotificationType.PASSWORD_RESET]: {
     purpose: VerificationPurpose.PASSWORD_RESET,
     mail: passwordResetEmail,
+  },
+  [NotificationType.ACCOUNT_EMAIL_CHANGE]: {
+    purpose: VerificationPurpose.ACCOUNT_EMAIL_CHANGE,
+    mail: accountEmailChangeEmail,
   },
   [NotificationType.EMAIL_CHANGE]: {
     purpose: VerificationPurpose.EMAIL_CHANGE,
@@ -328,9 +333,24 @@ export class OutboxWorker {
 
   /** Kurulum yalnızca hesapsız adrese, sıfırlama yalnızca aktif hesaba. */
   private async staleAccountLink({
+    id,
     type,
+    accountId,
     recipientEmail: email,
   }: EmailNotification): Promise<string | null> {
+    if (type === NotificationType.ACCOUNT_EMAIL_CHANGE) {
+      const { manager } = this.dataSource;
+      const wanted =
+        (await manager.existsBy(Account, {
+          id: accountId!,
+          isActive: true,
+        })) &&
+        (await manager.existsBy(EmailNotification, {
+          id,
+          status: NotificationStatus.PENDING,
+        }));
+      return wanted ? null : 'Gönderim iptal edildi: istek güncel değil.';
+    }
     const account = await this.dataSource.manager.findOneBy(Account, { email });
     const current =
       type === NotificationType.ACCOUNT_SETUP ? !account : account?.isActive;
@@ -379,7 +399,10 @@ export class OutboxWorker {
    * düşürdüğü için ya bu token'ı görür ya da bu token hiç üretilmez.
    */
   private issueToken({ id, type }: EmailNotification, scope: TokenScope) {
-    if (type !== NotificationType.EMAIL_CHANGE) {
+    if (
+      type !== NotificationType.EMAIL_CHANGE &&
+      type !== NotificationType.ACCOUNT_EMAIL_CHANGE
+    ) {
       return this.tokens.issue(this.dataSource.manager, scope);
     }
     return this.dataSource.transaction(async (manager) => {
@@ -398,6 +421,7 @@ export class OutboxWorker {
       email: notification.recipientEmail,
       purpose,
       ticketId: notification.ticketId,
+      accountId: notification.accountId,
     };
     const repository = this.dataSource.getRepository(EmailNotification);
     // İptal edilmiş kayıt sonradan diriltilmez.

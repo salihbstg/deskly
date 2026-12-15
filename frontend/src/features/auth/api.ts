@@ -2,9 +2,13 @@ import { api } from '@/lib/api/api'
 
 import { sessionClients } from './clients'
 import { SESSION_REQUEST } from './session-refresh'
+import { sessionStore } from './session-store'
 import type {
   CompanySessionType,
   DeviceSession,
+  Membership,
+  Memberships,
+  MembershipType,
   PrincipalMap,
   SessionResponse,
   SessionType,
@@ -83,3 +87,44 @@ export const accountSignIn = (email: string, password: string) =>
 /** Başarıda 204 döner; hesabın tüm oturumları kapanır. */
 export const resetAccountPassword = (token: string, password: string) =>
   api.post<void>('/auth/account/password-resets', { token, password })
+
+export const listMemberships = (signal?: AbortSignal) =>
+  sessionClients.account.get<Memberships>('/auth/memberships', { signal })
+
+const membershipBody = ({ type, companyId }: Membership) => ({
+  type,
+  companyId,
+})
+
+export const claimMembership = (membership: Membership) =>
+  sessionClients.account.post<void>(
+    '/auth/memberships/claims',
+    membershipBody(membership),
+  )
+
+export const declineMembership = (membership: Membership) =>
+  sessionClients.account.post<void>(
+    '/auth/memberships/declines',
+    membershipBody(membership),
+  )
+
+/** Seçilen üyeliğin oturumunu hesaptan açar. */
+export async function enterContext(type: MembershipType, companyId: string) {
+  const { accessToken } = await sessionClients.account.post<SessionResponse>(
+    '/auth/context',
+    { type, companyId },
+  )
+  sessionStore.set(type, accessToken, true)
+}
+
+/** 202 döner; adres ancak yeni adresteki bağlantıyla değişir. */
+export const requestAccountEmailChange = (email: string, password: string) =>
+  sessionClients.account.post<{ message: string }>(
+    '/auth/account/email-change-requests',
+    { email, password },
+  )
+
+export const confirmAccountEmailChange = (token: string) =>
+  api.post<{ detachedCompanies: string[] }>('/auth/account/email-changes', {
+    token,
+  })

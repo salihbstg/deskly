@@ -64,3 +64,20 @@ export interface DeviceSession {
   lastUsedAt: string
   current: boolean
 }
+
+export type MembershipType = 'staff' | 'customer'
+
+export interface Membership {
+  type: MembershipType
+  companyId: string
+  companyName: string
+  /** Yalnızca bağlı personel üyeliğinde. */
+  role?: StaffRole
+}
+
+/** GET /auth/memberships yanıtı. */
+export interface Memberships {
+  memberships: Membership[]
+  /** Aynı adresli, onay bekleyen kayıtlar. */
+  pending: Membership[]
+}

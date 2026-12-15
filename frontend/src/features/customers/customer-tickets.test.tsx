@@ -184,7 +184,7 @@ describe('müşteri talep geçmişi', () => {
     signIn('guest')
     renderApp('/app/customers/m1')
     expect(
-      await screen.findByRole('heading', { name: 'Oturum açmanız gerekiyor' }),
+      await screen.findByRole('heading', { name: 'Giriş yap' }),
     ).toBeInTheDocument()
   })
 })

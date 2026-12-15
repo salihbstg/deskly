@@ -71,9 +71,18 @@ export function RequireSession({
 
 /** Gidilecek giriş sayfası; şirket girişinde şirket bilinmiyorsa null. */
 function signInTarget(type: SessionType) {
-  if (type === 'account') return '/account/login'
+  if (type === 'account') return '/login'
+  // Hesabı açık kişi yeni bağlantı istemez, şirketini seçer.
+  if (
+    type !== 'guest' &&
+    !sessionStore.isSignedOut(type) &&
+    sessionStore.hint('account')
+  ) {
+    return '/select?choose=1'
+  }
   const companyId = sessionStore.lastCompanyId(type)
-  return companyId ? signInPath(type, companyId) : null
+  if (companyId) return signInPath(type, companyId)
+  return type === 'guest' ? null : '/login'
 }
 
 /** Giriş sayfası biliniyorsa yönlendirir, bilinmiyorsa açıklar. */

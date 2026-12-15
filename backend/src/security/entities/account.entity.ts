@@ -15,6 +15,8 @@ import {
  */
 @Entity('accounts')
 @Unique('uq_accounts_email', ['email'])
+// Üyeliklerin (account_id, email) bileşik FK'sinin hedefi.
+@Unique('uq_accounts_id_email', ['id', 'email'])
 @Check('chk_accounts_email', `"email" = lower(btrim("email"))`)
 export class Account {
   @PrimaryGeneratedColumn('uuid')

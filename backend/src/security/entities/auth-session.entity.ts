@@ -77,6 +77,17 @@ export class AuthSession {
   @Column({ name: 'last_used_at', type: 'timestamptz' })
   lastUsedAt: Date;
 
+  /** Hesap oturumunda personel bağlamının son alınışı. */
+  @Column({ name: 'staff_last_used_at', type: 'timestamptz', nullable: true })
+  staffLastUsedAt: Date | null;
+
+  @Column({
+    name: 'customer_last_used_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  customerLastUsedAt: Date | null;
+
   /** Yenilemeyle ileri alınır; absoluteExpiresAt'i geçemez. */
   @Column({ name: 'idle_expires_at', type: 'timestamptz' })
   idleExpiresAt: Date;

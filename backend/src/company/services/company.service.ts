@@ -29,8 +29,10 @@ export class CompanyService {
    */
   async create(accountId: string, { name, founder }: CreateCompanyDto) {
     return this.dataSource.transaction(async (manager) => {
-      const account = await manager.findOneByOrFail(Account, {
-        id: accountId,
+      // Kilit, eşzamanlı e-posta değişikliğiyle sıraya sokar.
+      const account = await manager.findOneOrFail(Account, {
+        where: { id: accountId },
+        lock: { mode: 'pessimistic_read' },
       });
       const company = await manager.save(
         Company,

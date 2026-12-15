@@ -28,7 +28,7 @@ describe('returnTo', () => {
 
   it('şirket kaydı yalnızca hesap oturumunun dönüş yoludur', () => {
     expect(safeReturnTo('/register', 'account')).toBe('/register')
-    expect(safeReturnTo('/register/x', 'account')).toBe('/account')
+    expect(safeReturnTo('/register/x', 'account')).toBe('/select')
     expect(safeReturnTo('/register', 'staff')).toBe('/app')
   })
 

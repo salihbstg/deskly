@@ -15,6 +15,8 @@ export class NotificationService {
       type: NotificationType;
       recipientEmail: string;
       ticketId: string | null;
+      /** Yalnızca hesap e-postası değişikliğinde. */
+      accountId?: string;
     },
   ): Promise<void> {
     await manager.insert(EmailNotification, notification);

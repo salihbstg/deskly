@@ -76,7 +76,7 @@ describe('oturum ve guard', () => {
     signIn('staff')
     renderApp('/portal/tickets')
 
-    expect(await screen.findByText('Oturum açmanız gerekiyor')).toBeVisible()
+    expect(await heading('Giriş yap')).toBeInTheDocument()
     await waitFor(() => expect(savedPath('customer')).toBe('/portal/tickets'))
   })
 
@@ -85,8 +85,8 @@ describe('oturum ve guard', () => {
     mockMe(() => apiError(401, 'TOKEN_EXPIRED'))
     const router = renderApp('/app/tickets?page=2')
 
-    expect(await heading('Personel girişi')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe(`/c/${COMPANY_ID}/staff-login`)
+    expect(await heading('Giriş yap')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/login')
     expect(localStorage.getItem(hintKey('staff'))).toBeNull()
     expect(savedPath('staff')).toBe('/app/tickets?page=2')
   })
@@ -148,7 +148,7 @@ describe('oturum ve guard', () => {
     const authorizations = mockMe(json(principals.staff()))
     renderApp('/app')
 
-    expect(await heading('Personel girişi')).toBeInTheDocument()
+    expect(await heading('Giriş yap')).toBeInTheDocument()
     expect(localStorage.getItem(hintKey('staff'))).toBeNull()
     expect(savedPath('staff')).toBe('/app')
     expect(authorizations).toEqual([])
@@ -214,8 +214,8 @@ describe('oturum ve guard', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Çıkış yap' }))
 
-    expect(await heading('Personel girişi')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe(`/c/${COMPANY_ID}/staff-login`)
+    expect(await heading('Giriş yap')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/login')
     expect(sessionStore.peek('staff')).toBeNull()
     expect(sessionStore.peek('customer')).toBe(customer)
     expect(savedPath('staff')).toBeUndefined()
@@ -280,7 +280,7 @@ describe('oturum ve guard', () => {
       screen.getByRole('button', { name: 'Tüm cihazlardan çıkış yap' }),
     )
     await userEvent.click(screen.getByRole('button', { name: 'Tümünden çık' }))
-    expect(await heading('Personel girişi')).toBeInTheDocument()
+    expect(await heading('Giriş yap')).toBeInTheDocument()
     expect(deleted).toEqual(['s2', 'all'])
     expect(sessionStore.hint('staff')).toBeNull()
   })

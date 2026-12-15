@@ -8,9 +8,11 @@ import { RateLimitModule } from '../common/rate-limit.js';
 import { Company } from '../company/entities/company.entity.js';
 import { BlockedEmail } from '../customer/entities/blocked-email.entity.js';
 import { Customer } from '../customer/entities/customer.entity.js';
+import { CustomerModule } from '../customer/customer.module.js';
 import { EmailModule } from '../email/email.module.js';
 import { Ticket } from '../ticket/entities/ticket.entity.js';
 import { User } from '../user/entities/user.entity.js';
+import { MembershipController } from './controllers/membership.controller.js';
 import { AccountController } from './controllers/account.controller.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { MeController } from './controllers/me.controller.js';
@@ -21,6 +23,8 @@ import { AuthSession } from './entities/auth-session.entity.js';
 import { RefreshToken } from './entities/refresh-token.entity.js';
 import { AuthGuard } from './guards/auth.guard.js';
 import { AccountService } from './services/account.service.js';
+import { AccountEmailService } from './services/account-email.service.js';
+import { MembershipService } from './services/membership.service.js';
 import { AuthService } from './services/auth.service.js';
 import { SessionService } from './services/session.service.js';
 import { SessionCookies } from './session-cookies.js';
@@ -55,6 +59,7 @@ import { TicketAccessService } from './services/ticket-access.service.js';
       },
     }),
     EmailModule,
+    CustomerModule,
     RateLimitModule,
   ],
   controllers: [
@@ -63,11 +68,14 @@ import { TicketAccessService } from './services/ticket-access.service.js';
     SessionController,
     AccountController,
     MeController,
+    MembershipController,
   ],
   providers: [
     AuthService,
     TicketAccessService,
     AccountService,
+    AccountEmailService,
+    MembershipService,
     SessionService,
     SessionCookies,
     { provide: APP_GUARD, useClass: AuthGuard },

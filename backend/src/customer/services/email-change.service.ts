@@ -114,15 +114,21 @@ export class EmailChangeService {
           lock: { mode: 'pessimistic_write' },
         });
         if (!customer?.isActive) throw invalidLink();
-        await this.apply(manager, customer, email);
+        // Şirketin değiştirdiği adres artık kişinin hesabıyla kanıtlı değil.
+        await this.apply(manager, customer, email, { unlink: true });
       })
       .catch(conflictOnDuplicate(DUPLICATE));
   }
 
-  private async apply(
+  /**
+   * Adresi ve açık ticket'ları taşır. Çağıran şirket ve müşteri satırını
+   * kilitlemiş olmalı.
+   */
+  async apply(
     manager: EntityManager,
     customer: Customer,
     email: string,
+    { unlink }: { unlink: boolean },
   ) {
     const { companyId, id } = customer;
     const open = await this.assertAllowed(manager, customer, email);
@@ -138,6 +144,7 @@ export class EmailChangeService {
         email,
         pendingEmail: null,
         emailVerifiedAt: new Date(),
+        ...(unlink && { accountId: null, claimDeclinedAt: null }),
         sessionVersion: () => 'session_version + 1',
       },
     );

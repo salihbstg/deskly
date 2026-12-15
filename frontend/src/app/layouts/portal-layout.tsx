@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { SkipLink } from '@/app/layouts/skip-link'
 import { AppLogo } from '@/components/shared/app-logo'
 import { SignOutButton } from '@/features/auth/sign-out-button'
+import { SwitchCompanyLink } from '@/features/auth/switch-company-link'
 import { cn } from '@/lib/utils'
 
 const NEW_TICKET = '/portal/tickets/new'
@@ -52,7 +53,10 @@ export function PortalLayout() {
               </NavLink>
             ))}
           </nav>
-          <SignOutButton type="customer" compact />
+          <div className="flex items-center gap-1">
+            <SwitchCompanyLink compact />
+            <SignOutButton type="customer" compact />
+          </div>
         </div>
       </header>
       <main id="content" tabIndex={-1} className="mx-auto max-w-3xl p-4 sm:p-6">

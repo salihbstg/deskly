@@ -70,6 +70,10 @@ export const revokeApproval = (id: string) =>
 export const blockCustomer = (id: string) => client.post(`${path(id)}/block`)
 export const unblockCustomer = (id: string) =>
   client.delete(`${path(id)}/block`)
+/** Üyeliği yalnızca bu şirkette kapatır; kayıt ve talepler kalır. */
+export const deactivateCustomer = (id: string) => client.delete(path(id))
+export const activateCustomer = (id: string) =>
+  client.post<Customer>(`${path(id)}/activate`)
 export const blockEmail = (email: string) =>
   client.post<BlockedEmail>('/blocked-emails', { email })
 export const unblockEmail = (id: string) =>

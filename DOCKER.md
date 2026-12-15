@@ -136,6 +136,12 @@ birlikte güncellenmelidir. Geri dönüşte sütun eski sürümü etkilemez; ist
 yeni imajla `migration:revert` edilir (yalnızca hesap bağları silinir). `revert` her seferinde son migration'ı geri alır: `AddAccounts`'ı geri
 almadan önce bu migration geri alınmalıdır.
 
+Üyelik bağlama ve merkezi giriş (`AddMembershipLinks`): yalnızca sütun, kısıt ve
+indeks ekler; hiçbir kayıt kendiliğinden bağlanmaz. Backend ve frontend birlikte
+güncellenmelidir: `/login` e-posta ve parola ister. Geri dönüşte önce yeni imajla
+`migration:revert` edilir (müşteri bağları, onay redleri ve bekleyen hesap e-postası
+değişiklikleri silinir; değişmiş adresler satırlarda kalır).
+
 PostgreSQL ana sürümünü (`17`) yalnızca etiketi değiştirerek yükseltmeyin;
 yedekle–geri yükle gerekir.
 

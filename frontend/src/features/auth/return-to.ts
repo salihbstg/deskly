@@ -8,8 +8,12 @@ const AREAS: Record<
   staff: { root: '/app', home: '/app' },
   customer: { root: '/portal', home: '/portal' },
   guest: { root: '/guest', home: '/guest/ticket' },
-  // Şirket kaydı hesap oturumu ister.
-  account: { root: '/account', home: '/account', also: ['/register'] },
+  // Girişten sonra şirket seçilir; şirket kaydı da hesap oturumu ister.
+  account: {
+    root: '/account',
+    home: '/select',
+    also: ['/register', '/select'],
+  },
 }
 
 const key = (type: SessionType) => `deskly.returnTo.${type}`

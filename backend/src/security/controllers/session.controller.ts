@@ -32,8 +32,15 @@ import {
 import { cookieName, SessionCookies } from '../session-cookies.js';
 
 /** Cihaz listesi hesaplara özeldir; misafirin hesabı yoktur. */
-const accountOnly = (auth: SessionOwner & { sessionId?: string }) => {
+const accountOnly = (
+  auth: SessionOwner & { sessionId?: string; accountId?: string },
+): SessionOwner & { sessionId?: string } => {
   if (auth.type === 'guest') throw new ForbiddenException();
+  // Hesaptan türeyen token'da cihazlar hesap oturumlarıdır.
+  if (auth.type !== 'account' && auth.accountId) {
+    const { accountId: id, sessionId } = auth;
+    return { type: 'account', id, sessionId };
+  }
   return auth;
 };
 
@@ -104,9 +111,10 @@ export class SessionController {
     @Param('id', ParseUUIDPipe) id: string,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    await this.sessions.revoke(accountOnly(auth), id);
+    const owner = accountOnly(auth);
+    await this.sessions.revoke(owner, id);
     if (id === auth.sessionId) {
-      this.cookies.clear(res, cookieName(auth.type));
+      this.cookies.clear(res, cookieName(owner.type));
     }
   }
 
@@ -120,7 +128,10 @@ export class SessionController {
     @CurrentAuth() auth: SessionOwner,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    await this.sessions.revokeAll(accountOnly(auth));
-    this.cookies.clear(res, cookieName(auth.type));
+    const owner = accountOnly(auth);
+    await this.sessions.revokeAll(owner);
+    // Bağlantıyla açılmış üyelik oturumları da kapanır.
+    if (owner !== auth) await this.sessions.revokeAll(auth);
+    this.cookies.clear(res, cookieName(owner.type));
   }
 }

@@ -406,9 +406,7 @@ describe('erişim ve şirket ayrımı', () => {
       signIn('guest')
       renderApp(path)
       expect(
-        await screen.findByRole('heading', {
-          name: 'Oturum açmanız gerekiyor',
-        }),
+        await screen.findByRole('heading', { name: 'Giriş yap' }),
       ).toBeInTheDocument()
     },
   )

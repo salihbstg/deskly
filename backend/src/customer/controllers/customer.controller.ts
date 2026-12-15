@@ -74,6 +74,25 @@ export class CustomerController {
     return this.customers.revokeApproval(auth.companyId, id, auth.id);
   }
 
+  /** Kayıt silinmez; yalnızca bu şirketteki üyelik kapanır. */
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deactivate(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.customers.deactivate(auth.companyId, id, auth.id);
+  }
+
+  @Post(':id/activate')
+  @HttpCode(HttpStatus.OK)
+  activate(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.customers.activate(auth.companyId, id, auth.id);
+  }
+
   @Post(':id/block')
   @HttpCode(HttpStatus.OK)
   block(

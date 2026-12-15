@@ -87,6 +87,19 @@ export const passwordResetEmail = (to: string, appUrl: string, token: string) =>
     'Parolayı yenile',
   );
 
+export const accountEmailChangeEmail = (
+  to: string,
+  appUrl: string,
+  token: string,
+) =>
+  accountLink(
+    to,
+    'Deskly yeni e-posta adresinizi doğrulayın',
+    'Hesabınızın yeni adresi olarak doğrulamak için bağlantıyı açın. İsteği siz yapmadıysanız yok sayın.',
+    `${appUrl}/account/email-change#token=${token}`,
+    'Adresi doğrula',
+  );
+
 const plain = (to: string, subject: string, text: string): MailMessage => ({
   to,
   subject,

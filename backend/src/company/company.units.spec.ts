@@ -64,7 +64,7 @@ describe('Company birimleri', () => {
 
   it('create iki kaydı aynı transaction yöneticisiyle yazar', async () => {
     const manager = {
-      findOneByOrFail: vi.fn().mockResolvedValue({ id: 'h', email: 'f@x.com' }),
+      findOneOrFail: vi.fn().mockResolvedValue({ id: 'h', email: 'f@x.com' }),
       create: vi.fn((_, value) => value),
       save: vi
         .fn()

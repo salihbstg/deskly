@@ -98,6 +98,10 @@ export class UserService {
           { errorCode: ErrorCode.EMAIL_LINKED_TO_ACCOUNT },
         );
       }
+      // Yeni adresin sahibi üyeliği baştan onaylayabilmeli.
+      if (email !== undefined && email !== user.email) {
+        user.claimDeclinedAt = null;
+      }
       manager.merge(User, user, { email, fullName });
       return view(await manager.save(user));
     }).catch(conflictOnDuplicate(DUPLICATE));

@@ -67,6 +67,8 @@ interface ErrorResponse {
 | RESOURCE_CONFLICT             | 409       | Yinelenen kayıt veya eşzamanlı işlem       |
 | COMPANY_INACTIVE              | 409       | Şirket pasif                               |
 | EMAIL_LINKED_TO_ACCOUNT       | 409       | Hesaba bağlı üyeliğin e-postası değişmez   |
+| EMAIL_CHANGE_CONFLICT         | 409       | Hesap e-postası değişikliği çakışıyor      |
+| REAUTH_REQUIRED               | 403       | Bağlam süresi doldu, parola gerekli        |
 | CATEGORY_INACTIVE             | 409       | Kategori pasif                             |
 | TICKET_ALREADY_ACTIVE         | 409       | Kapanmamış ticket zaten var                |
 | TICKET_CLOSED                 | 401 / 409 | Kapalı ticket (401: misafir erişimi bitti) |

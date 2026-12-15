@@ -46,6 +46,13 @@ const fill = async (fields: Record<string, string>, button: string) => {
   await user.click(screen.getByRole('button', { name: button }))
 }
 
+const mockMemberships = () =>
+  server.use(
+    http.get('*/api/auth/memberships', () =>
+      HttpResponse.json({ memberships: [], pending: [] }),
+    ),
+  )
+
 describe('hesap sayfaları', () => {
   it.each([
     ['/account/register', '/auth/account/setup-requests', 'Bağlantı gönder'],
@@ -68,6 +75,7 @@ describe('hesap sayfaları', () => {
   it('kurulum parolayı gönderir, oturum açar ve hesabı gösterir', async () => {
     const bodies = mockPost('/auth/account/setup', session)
     mockAccountMe()
+    mockMemberships()
     const fetch = vi.spyOn(globalThis, 'fetch')
     const router = renderApp(`/account/setup#token=${TOKEN}`)
 
@@ -76,9 +84,8 @@ describe('hesap sayfaları', () => {
       'Hesabı oluştur',
     )
 
-    expect(await heading('Hesabım')).toBeInTheDocument()
-    expect(screen.getByText('ada@ornek.com')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/account')
+    expect(await heading('Şirket seçin')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/select')
     expect(bodies).toEqual([{ token: TOKEN, password: PASSWORD }])
     // Refresh çerezi yazılabilmesi için CSRF başlığı ve credentials gerekir.
     expect(fetch.mock.calls[0][1]?.credentials).toBe('include')
@@ -138,7 +145,7 @@ describe('hesap sayfaları', () => {
 
     expect(
       await screen.findByRole('link', { name: 'Giriş yapın' }),
-    ).toHaveAttribute('href', '/account/login')
+    ).toHaveAttribute('href', '/login')
     expect(localStorage.getItem(hintKey('account'))).toBeNull()
   })
 
@@ -166,7 +173,7 @@ describe('hesap sayfaları', () => {
     mockAccountMe()
     const router = renderApp('/account')
 
-    expect(await heading('Hesap girişi')).toBeInTheDocument()
+    expect(await heading('Giriş yap')).toBeInTheDocument()
     await fill({ 'E-posta': 'ada@ornek.com', Parola: PASSWORD }, 'Giriş yap')
 
     expect(await heading('Hesabım')).toBeInTheDocument()
@@ -189,10 +196,11 @@ describe('hesap sayfaları', () => {
 
   it('hesap oturumu şirket alanlarına giriş sağlamaz', async () => {
     signIn('account')
-    renderApp('/app')
+    mockAccountMe()
+    mockMemberships()
+    const router = renderApp('/app')
 
-    expect(
-      await screen.findByText('Oturum açmanız gerekiyor'),
-    ).toBeInTheDocument()
+    expect(await heading('Şirket seçin')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/select')
   })
 })

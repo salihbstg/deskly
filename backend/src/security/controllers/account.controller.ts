@@ -21,7 +21,9 @@ import {
   AccountEmailDto,
   AccountLoginDto,
   SetPasswordDto,
+  TokenDto,
 } from '../dto/account.dto.js';
+import { AccountEmailService } from '../services/account-email.service.js';
 import { AccountService } from '../services/account.service.js';
 import { cookieName, SessionCookies } from '../session-cookies.js';
 
@@ -31,7 +33,29 @@ export class AccountController {
   constructor(
     private readonly accounts: AccountService,
     private readonly cookies: SessionCookies,
+    private readonly emailChanges: AccountEmailService,
   ) {}
+
+  /** `email` yeni adres, `password` mevcut paroladır. */
+  @Post('email-change-requests')
+  @Accounts()
+  @RateLimit(10, 15 * 60)
+  @HttpCode(HttpStatus.ACCEPTED)
+  async requestEmailChange(
+    @CurrentAuth() auth: AccountContext,
+    @Body() { email, password }: AccountLoginDto,
+  ) {
+    await this.emailChanges.request(auth.id, password, email);
+    return { message: 'Yeni adresinize doğrulama bağlantısı gönderilecek.' };
+  }
+
+  @Public()
+  @Post('email-changes')
+  @RateLimit(10, 15 * 60)
+  @HttpCode(HttpStatus.OK)
+  confirmEmailChange(@Body() { token }: TokenDto) {
+    return this.emailChanges.confirm(token);
+  }
 
   @Public()
   @Post('setup-requests')

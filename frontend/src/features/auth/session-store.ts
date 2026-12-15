@@ -6,6 +6,12 @@ import { SESSION_TYPES, type SessionType } from './types'
  * yenileme denenip denenmeyeceğini ve diğer sekmelerdeki değişikliği gösterir.
  */
 export const hintKey = (type: SessionType) => `deskly.session.${type}`
+/**
+ * Personel veya müşteri oturumu hesaptan türediyse şirketi: yenileme çerezle
+ * değil hesap oturumuyla yapılır.
+ */
+const contextKey = (type: SessionType) => `deskly.context.${type}`
+const CONTEXT_TYPES = ['staff', 'customer'] as const
 /** Giriş sayfasına yönlendirebilmek için son şirket; gizli bilgi değildir. */
 const companyKey = (type: SessionType) => `deskly.company.${type}`
 
@@ -64,7 +70,19 @@ function current(type: SessionType) {
     : null
 }
 
+/** Hesap oturumu kapanınca veya değişince ondan türeyen bağlamlar da düşer. */
+function dropContexts(keepSid?: string) {
+  for (const type of CONTEXT_TYPES) {
+    if (read(contextKey(type)) === null) continue
+    if (keepSid && read(hintKey(type))?.startsWith(`${keepSid}:`)) continue
+    generations[type]++
+    clear(type)
+  }
+}
+
 function clear(type: SessionType) {
+  if (type === 'account') dropContexts()
+  localStorage.removeItem(contextKey(type))
   const known = tokens.delete(type)
   if (read(hintKey(type)) === null) {
     if (known) notify(type)
@@ -85,6 +103,11 @@ export const sessionStore = {
   /** Kullanıcının isteğiyle çıkış; guard bunun için dönüş yolu kaydetmez. */
   signOut(type: SessionType) {
     signedOut.add(type)
+    if (type === 'account') {
+      CONTEXT_TYPES.filter((t) => read(contextKey(t)) !== null).forEach((t) =>
+        signedOut.add(t),
+      )
+    }
     if (type === 'guest') {
       localStorage.removeItem(guestEndKey)
       guestDraft = ''
@@ -109,7 +132,9 @@ export const sessionStore = {
 
   generation: (type: SessionType) => generations[type],
 
-  set(type: SessionType, token: string) {
+  contextCompany: (type: SessionType) => read(contextKey(type)),
+
+  set(type: SessionType, token: string, viaAccount = false) {
     const claims = decodeToken(token)
     if (claims?.type !== type || claims.exp * 1000 <= Date.now()) {
       throw new Error(
@@ -128,6 +153,12 @@ export const sessionStore = {
     if (claims.companyId) {
       localStorage.setItem(companyKey(type), claims.companyId)
     }
+    if (viaAccount && claims.companyId) {
+      localStorage.setItem(contextKey(type), claims.companyId)
+    } else {
+      localStorage.removeItem(contextKey(type))
+    }
+    if (type === 'account') dropContexts(claims.sid)
     localStorage.setItem(hintKey(type), hintOf(claims))
     tokens.set(type, token)
     // Aynı oturumun yenilenmesi cache'i ve ekranı etkilemez.

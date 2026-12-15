@@ -98,7 +98,7 @@ function SetPasswordForm({
       ) : kind === 'reset' && mutation.isSuccess ? (
         <p role="status" className="text-sm">
           Parolanız değiştirildi ve tüm oturumlarınız kapatıldı.{' '}
-          <Link to="/account/login" className={linkClass}>
+          <Link to="/login" className={linkClass}>
             Giriş yapın
           </Link>
         </p>

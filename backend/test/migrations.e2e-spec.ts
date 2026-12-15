@@ -39,8 +39,9 @@ describe('Migration zinciri (PostgreSQL)', () => {
         `SELECT 1 FROM pg_indexes WHERE indexname='idx_tickets_company_created'`,
       );
     expect(await listIndex()).toHaveLength(1);
-    // Zincirin sonunda üyelik bağı, hesaplar, oturumlar ve adres değişikliği,
+    // Zincirin sonunda müşteri üyeliği, personel üyeliği bağı, hesaplar, oturumlar ve adres değişikliği,
     // altında ticket liste index'i var.
+    await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
@@ -86,6 +87,7 @@ describe('Migration zinciri (PostgreSQL)', () => {
     );
     // Önce üyelik bağı, hesap ve oturum migration'ları, sonra adres değişikliği
     // geri alınır.
+    await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
@@ -157,6 +159,7 @@ describe('Migration zinciri (PostgreSQL)', () => {
     // Önce üyelik bağı, sonra hesaplar.
     await db.undoLastMigration();
     await db.undoLastMigration();
+    await db.undoLastMigration();
     expect(await db.query('SELECT subject_type FROM auth_sessions')).toEqual([
       { subject_type: 'STAFF' },
     ]);
@@ -198,12 +201,55 @@ describe('Migration zinciri (PostgreSQL)', () => {
     ).rejects.toThrow(/foreign key/);
 
     await db.undoLastMigration();
+    await db.undoLastMigration();
     expect(
       await db.query('SELECT * FROM users WHERE company_id=$1', [id]),
     ).toEqual([expect.not.objectContaining({ account_id: expect.anything() })]);
     await db.runMigrations();
     expect(
       await db.query('SELECT account_id FROM users WHERE company_id=$1', [id]),
+    ).toEqual([{ account_id: null }]);
+    expect(await schemaDiff()).toEqual([]);
+  });
+
+  it('müşteri üyeliği migration down/up veriyi korur, bağı kaldırır', async () => {
+    const db = database.dataSource;
+    const [{ id }] = await db.query(
+      `INSERT INTO companies(name) VALUES ('c4') RETURNING id`,
+    );
+    const [{ id: accountId }] = await db.query(
+      `INSERT INTO accounts(email,password_hash,email_verified_at)
+       VALUES ('c4@h.com','x',now()) RETURNING id`,
+    );
+    await db.query(
+      `INSERT INTO customers(company_id,full_name,email,account_id)
+       VALUES ($1,'C','c4@h.com',$2)`,
+      [id, accountId],
+    );
+    // Bağlı üyeliğin adresi hesaptan sapamaz; denetim commit anındadır.
+    await expect(
+      db.query(`UPDATE customers SET email='x@h.com' WHERE company_id=$1`, [
+        id,
+      ]),
+    ).rejects.toThrow(/FK_48865c51cc2cd4796738f44e3ff/);
+    await db.query(
+      `INSERT INTO email_verifications(email,purpose,token_hash,expires_at,account_id)
+       VALUES ('n@h.com','ACCOUNT_EMAIL_CHANGE','h4',now() + interval '1 hour',$1)`,
+      [accountId],
+    );
+
+    await db.undoLastMigration();
+    expect(
+      await db.query('SELECT * FROM customers WHERE company_id=$1', [id]),
+    ).toEqual([expect.not.objectContaining({ account_id: expect.anything() })]);
+    expect(
+      await db.query(`SELECT 1 FROM email_verifications WHERE token_hash='h4'`),
+    ).toEqual([]);
+    await db.runMigrations();
+    expect(
+      await db.query('SELECT account_id FROM customers WHERE company_id=$1', [
+        id,
+      ]),
     ).toEqual([{ account_id: null }]);
     expect(await schemaDiff()).toEqual([]);
   });

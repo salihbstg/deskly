@@ -10,6 +10,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { Company } from '../../company/entities/company.entity.js';
+import { Account } from '../../security/entities/account.entity.js';
 import { Ticket } from '../../ticket/entities/ticket.entity.js';
 import { VerificationPurpose } from '../enums/verification-purpose.enum.js';
 
@@ -24,8 +25,12 @@ import { VerificationPurpose } from '../enums/verification-purpose.enum.js';
   `("purpose" = 'TICKET_ACCESS') = ("ticket_id" IS NOT NULL)`,
 )
 @Check(
+  'chk_email_verifications_account',
+  `("purpose" = 'ACCOUNT_EMAIL_CHANGE') = ("account_id" IS NOT NULL)`,
+)
+@Check(
   'chk_email_verifications_company',
-  `("purpose" IN ('ACCOUNT_SETUP', 'PASSWORD_RESET')) = ("company_id" IS NULL)`,
+  `("purpose" IN ('ACCOUNT_SETUP', 'PASSWORD_RESET', 'ACCOUNT_EMAIL_CHANGE')) = ("company_id" IS NULL)`,
 )
 @Check('chk_email_verifications_expiry', `"expires_at" > "created_at"`)
 @Check(
@@ -43,6 +48,11 @@ export class EmailVerification {
   @Column({ name: 'company_id', type: 'uuid', nullable: true })
   @ForeignKey(() => Company, { onDelete: 'RESTRICT' })
   companyId: string | null;
+
+  /** Yalnızca hesap e-postası değişikliğinde doludur. */
+  @Column({ name: 'account_id', type: 'uuid', nullable: true })
+  @ForeignKey(() => Account, { onDelete: 'CASCADE' })
+  accountId: string | null;
 
   @Column({ name: 'ticket_id', type: 'uuid', nullable: true })
   ticketId: string | null;

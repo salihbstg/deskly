@@ -1,10 +1,12 @@
 import { UserRole } from '../user/enums/user-role.enum.js';
 
-export type AuthContext =
+/** `accountId` doluysa token hesap oturumundan türetilmiştir. */
+export type AuthContext = { accountId?: string } & (
   | { type: 'staff'; id: string; companyId: string; role: UserRole }
   | { type: 'customer'; id: string; companyId: string }
   // Misafirin hesabı yoktur; id, erişebildiği tek ticket'tır.
-  | { type: 'guest'; id: string; companyId: string; ticketId: string };
+  | { type: 'guest'; id: string; companyId: string; ticketId: string }
+);
 
 export type RequesterContext = Exclude<AuthContext, { type: 'staff' }>;
 

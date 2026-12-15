@@ -13,6 +13,7 @@ export const TOKEN_TTL_MS: Record<VerificationPurpose, number> = {
   EMAIL_CHANGE: 24 * 60 * 60_000,
   ACCOUNT_SETUP: 30 * 60_000,
   PASSWORD_RESET: 30 * 60_000,
+  ACCOUNT_EMAIL_CHANGE: 30 * 60_000,
 };
 
 export const hashToken = (raw: string) =>
@@ -24,6 +25,8 @@ export interface TokenScope {
   email: string;
   purpose: VerificationPurpose;
   ticketId: string | null;
+  /** Yalnızca ACCOUNT_EMAIL_CHANGE. */
+  accountId?: string | null;
 }
 
 /**
@@ -63,7 +66,7 @@ export class TokenService {
     purpose: VerificationPurpose,
   ): Promise<ReadToken | null> {
     const [row] = await manager.query(
-      `SELECT company_id, email, ticket_id FROM email_verifications
+      `SELECT company_id, email, ticket_id, account_id FROM email_verifications
        WHERE token_hash = $1 AND purpose = $2
          AND consumed_at IS NULL AND expires_at > now()`,
       [hashToken(raw), purpose],
@@ -73,6 +76,7 @@ export class TokenService {
           companyId: row.company_id,
           email: row.email,
           ticketId: row.ticket_id,
+          accountId: row.account_id,
         }
       : null;
   }
@@ -93,7 +97,7 @@ export class TokenService {
         'token_hash = :hash AND purpose = :purpose AND consumed_at IS NULL AND expires_at > clock_timestamp()',
         { hash: hashToken(raw), purpose },
       )
-      .returning('company_id, email, ticket_id')
+      .returning('company_id, email, ticket_id, account_id')
       .execute();
     const row = (result.raw as Array<Record<string, string>>)[0];
     return row
@@ -101,6 +105,7 @@ export class TokenService {
           companyId: row.company_id,
           email: row.email,
           ticketId: row.ticket_id,
+          accountId: row.account_id,
         }
       : null;
   }
@@ -122,6 +127,19 @@ export class TokenService {
        WHERE ${inCompany(companyId)} AND email = ANY($2) AND purpose::text = ANY($3)
          AND consumed_at IS NULL AND expires_at > now()`,
       [companyId, emails, purposes],
+    );
+  }
+
+  /** Hesabın bekleyen e-posta değişikliği bağlantılarını düşürür. */
+  async expireAccountChange(
+    manager: EntityManager,
+    accountId: string,
+  ): Promise<void> {
+    await manager.query(
+      `UPDATE email_verifications
+       SET expires_at = clock_timestamp(), updated_at = now()
+       WHERE account_id = $1 AND consumed_at IS NULL AND expires_at > now()`,
+      [accountId],
     );
   }
 

@@ -135,6 +135,31 @@ export class CustomerService {
     });
   }
 
+  /**
+   * Müşteri üyeliğini yalnızca bu şirkette kapatır: portal oturumları hemen
+   * düşer; hesap, diğer şirketler ve ticket'lar etkilenmez.
+   */
+  deactivate(companyId: string, id: string, userId: string): Promise<void> {
+    return this.write(companyId, userId, async (manager) => {
+      const customer = await this.find(manager, companyId, id, true);
+      if (!customer.isActive) return;
+      await this.emailChanges.cancel(manager, customer);
+      customer.isActive = false;
+      // Yeniden etkinleştirme eski oturumları diriltmesin.
+      customer.sessionVersion += 1;
+      await manager.save(customer);
+    });
+  }
+
+  activate(companyId: string, id: string, userId: string) {
+    return this.write(companyId, userId, async (manager) => {
+      const customer = await this.find(manager, companyId, id, true);
+      customer.isActive = true;
+      await manager.save(customer);
+      return view(customer, await this.isBlocked(manager, customer));
+    });
+  }
+
   block(companyId: string, id: string, userId: string) {
     return this.write(companyId, userId, async (manager) => {
       const customer = await this.find(manager, companyId, id, true);
