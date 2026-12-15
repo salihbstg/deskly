@@ -44,3 +44,20 @@ describe('returnTo', () => {
     vi.useRealTimers()
   })
 })
+
+describe('bildirim hedefi', () => {
+  it('yalnızca hesap dönüşünde talep bağlantısına izin verir', () => {
+    expect(safeReturnTo('/c/a/staff/tickets/t', 'account')).toBe(
+      '/c/a/staff/tickets/t',
+    )
+    for (const path of [
+      '//kotu.example/c/a/tickets/t',
+      '/c/a/guest/tickets/t',
+      '/c/a/tickets/t/../../login',
+      '/c/a/access',
+    ]) {
+      expect(safeReturnTo(path, 'account')).toBe('/select')
+    }
+    expect(safeReturnTo('/c/a/tickets/t', 'customer')).toBe('/portal')
+  })
+})

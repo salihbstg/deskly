@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
+import type { LinkTarget } from '../link-target.js';
 import { EmailVerification } from '../entities/email-verification.entity.js';
 import { VerificationPurpose } from '../enums/verification-purpose.enum.js';
 
@@ -27,6 +28,7 @@ export interface TokenScope {
   ticketId: string | null;
   /** Yalnızca ACCOUNT_EMAIL_CHANGE. */
   accountId?: string | null;
+  target?: LinkTarget | null;
 }
 
 /**
@@ -66,7 +68,7 @@ export class TokenService {
     purpose: VerificationPurpose,
   ): Promise<ReadToken | null> {
     const [row] = await manager.query(
-      `SELECT company_id, email, ticket_id, account_id FROM email_verifications
+      `SELECT company_id, email, ticket_id, account_id, target FROM email_verifications
        WHERE token_hash = $1 AND purpose = $2
          AND consumed_at IS NULL AND expires_at > now()`,
       [hashToken(raw), purpose],
@@ -77,6 +79,7 @@ export class TokenService {
           email: row.email,
           ticketId: row.ticket_id,
           accountId: row.account_id,
+          target: row.target as LinkTarget | null,
         }
       : null;
   }
@@ -97,15 +100,16 @@ export class TokenService {
         'token_hash = :hash AND purpose = :purpose AND consumed_at IS NULL AND expires_at > clock_timestamp()',
         { hash: hashToken(raw), purpose },
       )
-      .returning('company_id, email, ticket_id, account_id')
+      .returning('company_id, email, ticket_id, account_id, target')
       .execute();
-    const row = (result.raw as Array<Record<string, string>>)[0];
+    const row = (result.raw as Array<Record<string, any>>)[0];
     return row
       ? {
           companyId: row.company_id,
           email: row.email,
           ticketId: row.ticket_id,
           accountId: row.account_id,
+          target: row.target as LinkTarget | null,
         }
       : null;
   }

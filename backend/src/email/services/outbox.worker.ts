@@ -422,6 +422,7 @@ export class OutboxWorker {
       purpose,
       ticketId: notification.ticketId,
       accountId: notification.accountId,
+      target: notification.target,
     };
     const repository = this.dataSource.getRepository(EmailNotification);
     // İptal edilmiş kayıt sonradan diriltilmez.

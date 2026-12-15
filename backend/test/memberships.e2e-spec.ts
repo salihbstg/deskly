@@ -369,4 +369,14 @@ describe('Üyelik onayı, şirket bağlamı ve hesap e-postası (e2e)', () => {
       404,
     );
   });
+  it('bildirimdeki ticket yalnızca kendi şirketinin bağlamıyla açılır', async () => {
+    const { owner, a, b, staff } = await linked();
+    const [own, foreign] = [
+      await seed.ticket(a.id, null),
+      await seed.ticket(b.id, null),
+    ];
+    const asStaff = await enter(owner.auth, staff);
+    await get(`/tickets/${own.id}`, asStaff).expect(200);
+    await get(`/tickets/${foreign.id}`, asStaff).expect(404);
+  });
 });

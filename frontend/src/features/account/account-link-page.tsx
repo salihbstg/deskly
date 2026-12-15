@@ -9,6 +9,7 @@ import { SubmitButton } from '@/components/shared/submit-button'
 import { TextField } from '@/components/shared/text-field'
 import { Button } from '@/components/ui/button'
 import { requestAccountLink } from '@/features/auth/api'
+import { pendingTicket } from '@/features/auth/return-to'
 import { emailSchema } from '@/lib/form'
 import { useSingleFlight } from '@/lib/use-single-flight'
 import * as z from '@/lib/zod'
@@ -43,7 +44,8 @@ export function AccountLinkPage({ kind }: { kind: 'setup' | 'reset' }) {
     defaultValues: { email: '' },
   })
   const mutation = useMutation({
-    mutationFn: (email: string) => requestAccountLink(kind, email),
+    mutationFn: (email: string) =>
+      requestAccountLink(kind, email, pendingTicket()),
   })
   const send = useSingleFlight(({ email }: { email: string }) =>
     // Hata mutation.error üzerinden gösterilir.

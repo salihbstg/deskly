@@ -34,7 +34,7 @@ Aşama aşama ilerlenir: yalnızca istenen aşama uygulanır, bitince rapor veri
 | A2 | `accounts`, e-posta doğrulama, parola, sıfırlama; hesap hiçbir şirket verisine erişim vermez | A1 | Tamamlandı, onaylandı (2026-12-15) |
 | A3 | Doğrulanmış hesapla şirket kaydı (`users.account_id`); doğrulanmadan şirket açılamaz | A2 | Tamamlandı, Docker + tarayıcıda doğrulandı, onaylandı (2026-12-15) |
 | A4 | Üyelik onayı (`customers.account_id`), merkezi giriş, şirket seçimi, müşteri üyeliği iptali (yalnızca o şirket), hesap e-postası değiştirme | A3 | Tamamlandı, Docker + tarayıcıda doğrulandı, onaylandı (2026-12-15) |
-| A5 | Bildirimden girişten sonra aynı ticket'a dönüş | A4 | Başlamadı |
+| A5 | Bildirimden girişten sonra aynı ticket'a dönüş | A4 | Tamamlandı, Docker + tarayıcıda doğrulandı, onaylandı (2026-12-15) |
 | A6 | Personel/müşteri magic link girişini kaldırma, `sid` zorunlu; misafir bağlantıları kalır | A5 + geçiş süresi | Başlamadı |
 
 ### Bilinen eksikler
@@ -46,6 +46,8 @@ Aşama aşama ilerlenir: yalnızca istenen aşama uygulanır, bitince rapor veri
 - Onay ekranında reddedilen üyelik arayüzden geri alınamaz; şirket adresi değiştirirse yeniden sorulur.
 - Hesap e-postası değişince eski adrese uyarı gönderilmez.
 - Hesaptan açılan panelden çıkış, o tarayıcıdaki hesap oturumunu ve diğer paneli de kapatır. Tarayıcı başına aynı anda tek personel ve tek müşteri bağlamı vardır (sekmeler paylaşır).
-- A3 öncesi kurucular ve mevcut kullanıcılar üyeliklerini hesap açıp onaylayarak bağlar; o zamana kadar yalnızca e-posta bağlantısıyla girer (arayüzde yalnızca eski şirket giriş adresinden ulaşılır).
+- A3 öncesi kurucular ve mevcut kullanıcılar üyeliklerini hesap açıp onaylayarak bağlar; o zamana kadar yalnızca e-posta bağlantısıyla girer (arayüzde yalnızca eski şirket giriş adresinden veya bildirimdeki talep bağlantısından ulaşılır).
 - HTTPS yalnızca kendinden imzalı sertifikalı TLS proxy ile, veritabanı yükseltmesi yalnızca sentetik veriyle doğrulandı. Gerçek sertifika, gerçek Resend teslimi ve production verisi denenmedi; Safari/Firefox denenmedi.
 - Kapatılan müşteri üyeliği misafir erişim bağlantılarını etkilemez (mevcut davranış).
+- Bildirim hedefi tarayıcıda 1 saat saklanır; süre dolarsa giriş sonrası şirket seçimine düşülür. Bu süre içinde hedefin üyeliğine sahip hesapla şirket seçimi açılırsa talep doğrudan açılır.
+- Aynı şirkette başka kişinin açık panel oturumu varsa bağlantı "Talep bulunamadı" gösterir; hesap değiştirme önerisi yalnızca o şirkette üyelik yoksa çıkar.

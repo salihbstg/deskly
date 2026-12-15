@@ -177,6 +177,7 @@ Müşterilere aşağıdaki durumlarda bildirim gönderilir:
   - Ticket aktif bir müşteri hesabına bağlıysa müşteri portalındaki ticket sayfasına gider.
   - Aksi halde (misafir) misafir ticket sayfasına gider: tarayıcıda bu ticket'ın misafir oturumu varsa ticket açılır, yoksa şirketin erişim bağlantısı isteme sayfasına yönlendirilir. `CLOSED` ticket için misafir erişimi olmadığından bildirimde bağlantı bulunmaz.
   - Misafirin yeni talebinde bunun yerine tek kullanımlık, 7 gün geçerli erişim bağlantısı gönderilir.
+- Müşteri ve çalışan bağlantıları merkezi hesapla çalışır: açık oturum varsa ticket doğrudan açılır; yoksa giriş, gerekiyorsa hesap oluşturma, parola yenileme ve üyelik onayı sonrasında aynı ticket'a dönülür. Hesabın o şirkette üyeliği yoksa farklı hesapla giriş önerilir. Bağlantıdaki kimlikler yetki vermez.
 
 ### 8.3 Şirket Çalışanı Bildirimleri
 

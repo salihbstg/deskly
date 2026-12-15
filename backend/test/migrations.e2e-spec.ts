@@ -47,6 +47,7 @@ describe('Migration zinciri (PostgreSQL)', () => {
     await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
+    await db.undoLastMigration();
     expect(await listIndex()).toHaveLength(0);
     await db.undoLastMigration();
     const [{ types }] = await db.query(
@@ -87,6 +88,7 @@ describe('Migration zinciri (PostgreSQL)', () => {
     );
     // Önce üyelik bağı, hesap ve oturum migration'ları, sonra adres değişikliği
     // geri alınır.
+    await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
@@ -160,6 +162,7 @@ describe('Migration zinciri (PostgreSQL)', () => {
     await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
+    await db.undoLastMigration();
     expect(await db.query('SELECT subject_type FROM auth_sessions')).toEqual([
       { subject_type: 'STAFF' },
     ]);
@@ -202,6 +205,7 @@ describe('Migration zinciri (PostgreSQL)', () => {
 
     await db.undoLastMigration();
     await db.undoLastMigration();
+    await db.undoLastMigration();
     expect(
       await db.query('SELECT * FROM users WHERE company_id=$1', [id]),
     ).toEqual([expect.not.objectContaining({ account_id: expect.anything() })]);
@@ -238,6 +242,7 @@ describe('Migration zinciri (PostgreSQL)', () => {
       [accountId],
     );
 
+    await db.undoLastMigration();
     await db.undoLastMigration();
     expect(
       await db.query('SELECT * FROM customers WHERE company_id=$1', [id]),

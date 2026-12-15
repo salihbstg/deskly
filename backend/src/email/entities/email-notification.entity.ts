@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { Company } from '../../company/entities/company.entity.js';
 import { Account } from '../../security/entities/account.entity.js';
+import type { LinkTarget } from '../link-target.js';
 import { Ticket } from '../../ticket/entities/ticket.entity.js';
 import { NotificationStatus } from '../enums/notification-status.enum.js';
 import { NotificationType } from '../enums/notification-type.enum.js';
@@ -25,6 +26,10 @@ import { NotificationType } from '../enums/notification-type.enum.js';
 @Check(
   'chk_email_notifications_account',
   `("type" = 'ACCOUNT_EMAIL_CHANGE') = ("account_id" IS NOT NULL)`,
+)
+@Check(
+  'chk_email_notifications_target',
+  `"target" IS NULL OR "type" IN ('ACCOUNT_SETUP', 'PASSWORD_RESET')`,
 )
 @Check(
   'chk_email_notifications_company',
@@ -56,6 +61,10 @@ export class EmailNotification {
   @Column({ name: 'account_id', type: 'uuid', nullable: true })
   @ForeignKey(() => Account, { onDelete: 'CASCADE' })
   accountId: string | null;
+
+  /** Yalnızca hesap kurulumu ve parola sıfırlamada: dönülecek ticket. */
+  @Column({ type: 'jsonb', nullable: true })
+  target: LinkTarget | null;
 
   @Column({ name: 'ticket_id', type: 'uuid', nullable: true })
   ticketId: string | null;

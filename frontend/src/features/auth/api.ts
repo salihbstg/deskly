@@ -1,6 +1,7 @@
 import { api } from '@/lib/api/api'
 
 import { sessionClients } from './clients'
+import type { TicketTarget } from './return-to'
 import { SESSION_REQUEST } from './session-refresh'
 import { sessionStore } from './session-store'
 import type {
@@ -60,18 +61,30 @@ export const revokeSession = (type: AccountSessionType, id: string) =>
 export const revokeAllSessions = (type: AccountSessionType) =>
   sessionClients[type].delete('/auth/sessions', { credentials: 'include' })
 
-/** 202 döner; yanıt hesabın varlığını belli etmez. */
-export const requestAccountLink = (kind: 'setup' | 'reset', email: string) =>
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * 202 döner; yanıt hesabın varlığını belli etmez. Hedef talep e-postayla
+ * taşınır, böylece bağlantı başka cihazda açılsa da talebe dönülür.
+ */
+export const requestAccountLink = (
+  kind: 'setup' | 'reset',
+  email: string,
+  target?: TicketTarget | null,
+) =>
   api.post<{ message: string }>(
     kind === 'setup'
       ? '/auth/account/setup-requests'
       : '/auth/account/password-reset-requests',
-    { email },
+    // Bozulmuş bir kayıt isteği 400'e düşürmesin.
+    target && UUID.test(target.companyId) && UUID.test(target.ticketId)
+      ? { email, target }
+      : { email },
   )
 
 /** Bağlantıdaki token ile hesabı oluşturur ve oturum açar. */
 export const setUpAccount = (token: string, password: string) =>
-  api.post<SessionResponse>(
+  api.post<SessionResponse & { target?: TicketTarget }>(
     '/auth/account/setup',
     { token, password },
     SESSION_REQUEST,
@@ -84,9 +97,15 @@ export const accountSignIn = (email: string, password: string) =>
     SESSION_REQUEST,
   )
 
-/** Başarıda 204 döner; hesabın tüm oturumları kapanır. */
+/**
+ * Hesabın tüm oturumları kapanır. Bağlantı bir talep için istendiyse 200 ile
+ * hedefi, aksi halde 204 döner.
+ */
 export const resetAccountPassword = (token: string, password: string) =>
-  api.post<void>('/auth/account/password-resets', { token, password })
+  api.post<{ target: TicketTarget } | undefined>(
+    '/auth/account/password-resets',
+    { token, password },
+  )
 
 export const listMemberships = (signal?: AbortSignal) =>
   sessionClients.account.get<Memberships>('/auth/memberships', { signal })

@@ -317,4 +317,47 @@ describe('Sistem genelindeki hesaplar (e2e)', () => {
     await http().get('/auth/account/me').set(company.auth).expect(403);
     await http().get('/auth/account/me').expect(401);
   });
+  it('ticket hedefi bağlantıyla taşınır ve yalnızca kimliklerden oluşur', async () => {
+    const email = address();
+    const target = {
+      type: 'staff',
+      companyId: randomUUID(),
+      ticketId: randomUUID(),
+    };
+    for (const bad of [
+      { ...target, ticketId: 'https://kotu.example' },
+      { ...target, type: 'guest' },
+      'https://kotu.example',
+    ]) {
+      await post('/auth/account/setup-requests')
+        .send({ email, target: bad })
+        .expect(400);
+    }
+
+    await post('/auth/account/setup-requests')
+      .send({ email, target: { ...target, url: 'https://kotu.example' } })
+      .expect(202);
+    const token = await vi.waitFor(async () => {
+      const found = await linkFor(email, '/account/setup');
+      expect(found).toBeDefined();
+      return found!;
+    });
+    const setup = await post('/auth/account/setup', csrf)
+      .send({ token, password: PASSWORD })
+      .expect(201);
+    expect(setup.body.target).toEqual(target);
+
+    await post('/auth/account/password-reset-requests')
+      .send({ email, target })
+      .expect(202);
+    const reset = await vi.waitFor(async () => {
+      const found = await linkFor(email, '/account/reset-password');
+      expect(found).toBeDefined();
+      return found!;
+    });
+    const res = await post('/auth/account/password-resets')
+      .send({ token: reset, password: PASSWORD })
+      .expect(200);
+    expect(res.body).toEqual({ target });
+  });
 });

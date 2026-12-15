@@ -1,11 +1,13 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsEmail,
   IsIn,
   IsString,
+  IsOptional,
   IsUUID,
   Length,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
 import { toNormalizedEmail } from '../../common/normalize-email.js';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../password.js';
@@ -15,6 +17,25 @@ export class AccountEmailDto {
   @IsEmail({}, { message: 'Geçerli bir e-posta adresi giriniz.' })
   @MaxLength(254)
   email: string;
+}
+
+export class LinkTargetDto {
+  @IsIn(['staff', 'customer'])
+  type: 'staff' | 'customer';
+
+  @IsUUID()
+  companyId: string;
+
+  @IsUUID()
+  ticketId: string;
+}
+
+export class AccountLinkDto extends AccountEmailDto {
+  /** Hesap açıldıktan veya parola yenilendikten sonra dönülecek ticket. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LinkTargetDto)
+  target?: LinkTargetDto;
 }
 
 export class AccountLoginDto extends AccountEmailDto {

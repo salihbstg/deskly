@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 import { Company } from '../../company/entities/company.entity.js';
 import { Account } from '../../security/entities/account.entity.js';
+import type { LinkTarget } from '../link-target.js';
 import { Ticket } from '../../ticket/entities/ticket.entity.js';
 import { VerificationPurpose } from '../enums/verification-purpose.enum.js';
 
@@ -27,6 +28,10 @@ import { VerificationPurpose } from '../enums/verification-purpose.enum.js';
 @Check(
   'chk_email_verifications_account',
   `("purpose" = 'ACCOUNT_EMAIL_CHANGE') = ("account_id" IS NOT NULL)`,
+)
+@Check(
+  'chk_email_verifications_target',
+  `"target" IS NULL OR "purpose" IN ('ACCOUNT_SETUP', 'PASSWORD_RESET')`,
 )
 @Check(
   'chk_email_verifications_company',
@@ -53,6 +58,10 @@ export class EmailVerification {
   @Column({ name: 'account_id', type: 'uuid', nullable: true })
   @ForeignKey(() => Account, { onDelete: 'CASCADE' })
   accountId: string | null;
+
+  /** Yalnızca hesap kurulumu ve parola sıfırlamada: dönülecek ticket. */
+  @Column({ type: 'jsonb', nullable: true })
+  target: LinkTarget | null;
 
   @Column({ name: 'ticket_id', type: 'uuid', nullable: true })
   ticketId: string | null;

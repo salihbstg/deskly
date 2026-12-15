@@ -18,7 +18,7 @@ import {
   Public,
 } from '../decorators/auth.decorators.js';
 import {
-  AccountEmailDto,
+  AccountLinkDto,
   AccountLoginDto,
   SetPasswordDto,
   TokenDto,
@@ -61,8 +61,8 @@ export class AccountController {
   @Post('setup-requests')
   @RateLimit(10, 15 * 60)
   @HttpCode(HttpStatus.ACCEPTED)
-  requestSetup(@Body() { email }: AccountEmailDto) {
-    this.accounts.requestSetup(email);
+  requestSetup(@Body() { email, target }: AccountLinkDto) {
+    this.accounts.requestSetup(email, target);
     return {
       message: 'Adresinize devam etmeniz için bir bağlantı gönderilecek.',
     };
@@ -76,12 +76,18 @@ export class AccountController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const issued = await this.accounts.setup(
+    const { target, ...issued } = await this.accounts.setup(
       token,
       password,
       req.headers['user-agent'],
     );
-    return this.cookies.open(req, res, cookieName('account'), issued);
+    const session = await this.cookies.open(
+      req,
+      res,
+      cookieName('account'),
+      issued,
+    );
+    return { ...session, ...(target && { target }) };
   }
 
   @Public()
@@ -104,8 +110,8 @@ export class AccountController {
   @Post('password-reset-requests')
   @RateLimit(10, 15 * 60)
   @HttpCode(HttpStatus.ACCEPTED)
-  requestPasswordReset(@Body() { email }: AccountEmailDto) {
-    this.accounts.requestPasswordReset(email);
+  requestPasswordReset(@Body() { email, target }: AccountLinkDto) {
+    this.accounts.requestPasswordReset(email, target);
     return {
       message: 'Hesap mevcutsa sıfırlama bağlantısı e-posta ile gönderilecek.',
     };
@@ -115,8 +121,14 @@ export class AccountController {
   @Post('password-resets')
   @RateLimit(10, 15 * 60)
   @HttpCode(HttpStatus.NO_CONTENT)
-  resetPassword(@Body() { token, password }: SetPasswordDto): Promise<void> {
-    return this.accounts.resetPassword(token, password);
+  async resetPassword(
+    @Body() { token, password }: SetPasswordDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const target = await this.accounts.resetPassword(token, password);
+    if (!target) return;
+    res.status(HttpStatus.OK);
+    return { target };
   }
 
   @Get('me')

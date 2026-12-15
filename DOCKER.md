@@ -142,6 +142,11 @@ güncellenmelidir: `/login` e-posta ve parola ister. Geri dönüşte önce yeni 
 `migration:revert` edilir (müşteri bağları, onay redleri ve bekleyen hesap e-postası
 değişiklikleri silinir; değişmiş adresler satırlarda kalır).
 
+Bildirimden talebe dönüş (`AddAccountLinkTarget`): `email_notifications` ve
+`email_verifications` tablolarına boş bir `target` sütunu ve kısıt ekler. Backend
+ve frontend birlikte güncellenmelidir. Geri dönüşte yeni imajla `migration:revert`
+edilir; bekleyen bağlantılar çalışmaya devam eder, yalnızca hedef talebi unutur.
+
 PostgreSQL ana sürümünü (`17`) yalnızca etiketi değiştirerek yükseltmeyin;
 yedekle–geri yükle gerekir.
 

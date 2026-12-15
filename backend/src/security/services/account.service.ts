@@ -4,6 +4,7 @@ import { DataSource, EntityManager, QueryFailedError } from 'typeorm';
 import { ErrorCode } from '../../common/errors/error-code.js';
 import { RateLimitService } from '../../common/rate-limit.js';
 import { requestTag } from '../../common/request-context.js';
+import type { LinkTarget } from '../../email/link-target.js';
 import { NotificationType } from '../../email/enums/notification-type.enum.js';
 import { VerificationPurpose } from '../../email/enums/verification-purpose.enum.js';
 import { NotificationService } from '../../email/services/notification.service.js';
@@ -43,21 +44,25 @@ export class AccountService {
   ) {}
 
   /** Yanıt hesabın varlığından bağımsızdır (bkz. AuthService.requestLogin). */
-  requestSetup(email: string): void {
+  requestSetup(email: string, target?: LinkTarget): void {
     this.rateLimit.hit(`account-setup:${email}`, 3, 15 * 60);
-    this.inBackground(this.enqueueLink(email, true));
+    this.inBackground(this.enqueueLink(email, true, target));
   }
 
-  requestPasswordReset(email: string): void {
+  requestPasswordReset(email: string, target?: LinkTarget): void {
     this.rateLimit.hit(`account-reset:${email}`, 3, 15 * 60);
-    this.inBackground(this.enqueueLink(email, false));
+    this.inBackground(this.enqueueLink(email, false, target));
   }
 
   /**
    * Hesap varsa sıfırlama, yoksa (istenmişse) kurulum bağlantısı yazılır.
    * Pasif hesaba hiçbir şey gönderilmez.
    */
-  async enqueueLink(email: string, allowSetup: boolean): Promise<void> {
+  async enqueueLink(
+    email: string,
+    allowSetup: boolean,
+    target?: LinkTarget,
+  ): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
       const account = await manager.findOneBy(Account, { email });
       if (account ? !account.isActive : !allowSetup) return;
@@ -68,6 +73,7 @@ export class AccountService {
           : NotificationType.ACCOUNT_SETUP,
         recipientEmail: email,
         ticketId: null,
+        target: target ?? null,
       });
     });
   }
@@ -83,7 +89,7 @@ export class AccountService {
           VerificationPurpose.ACCOUNT_SETUP,
         );
         if (!consumed) return null;
-        const { email } = consumed;
+        const { email, target } = consumed;
         if (await manager.existsBy(Account, { email })) return null;
         const account = await manager.save(Account, {
           email,
@@ -92,7 +98,8 @@ export class AccountService {
         });
         // Adresin diğer kurulum bağlantıları artık işe yaramaz (hesap var).
         // Onları burada güncellemek eşzamanlı kurulumda kilitlenme yaratırdı.
-        return this.openSession(manager, account.id, userAgent);
+        const session = await this.openSession(manager, account.id, userAgent);
+        return { ...session, target };
       })
       // Aynı adresin iki bağlantısı aynı anda kullanıldı.
       .catch((error: unknown) => {
@@ -100,7 +107,7 @@ export class AccountService {
         throw error;
       });
     if (!opened) throw invalidLink();
-    return this.respond(opened);
+    return { ...(await this.respond(opened)), target: opened.target };
   }
 
   async login(email: string, password: string, userAgent?: string) {
@@ -132,27 +139,34 @@ export class AccountService {
     return this.respond(opened);
   }
 
-  /** Parolayı değiştirir ve hesabın tüm oturumlarını kapatır. */
-  async resetPassword(token: string, password: string): Promise<void> {
+  /**
+   * Parolayı değiştirir ve hesabın tüm oturumlarını kapatır. Bağlantı bir
+   * ticket'a dönmek için istendiyse hedefi döndürür.
+   */
+  async resetPassword(
+    token: string,
+    password: string,
+  ): Promise<LinkTarget | null> {
     const passwordHash = await hashPassword(password);
     const purpose = VerificationPurpose.PASSWORD_RESET;
     const done = await this.dataSource.transaction(async (manager) => {
       const found = await this.tokens.peek(manager, token, purpose);
-      if (!found) return false;
+      if (!found) return null;
       // Token'lardan önce hesap kilitlenir: eşzamanlı sıfırlamalar sıraya
       // girer, birbirinin token satırını bekleyip kilitlenmez.
       const account = await manager.findOne(Account, {
         where: { email: found.email, isActive: true },
         lock: { mode: 'pessimistic_write' },
       });
-      if (!account) return false;
-      if (!(await this.tokens.consume(manager, token, purpose))) return false;
+      if (!account) return null;
+      if (!(await this.tokens.consume(manager, token, purpose))) return null;
       await manager.update(Account, { id: account.id }, { passwordHash });
       await this.sessions.revokeAccount(manager, account.id, 'PASSWORD_RESET');
       await this.tokens.expireAll(manager, null, [account.email], [purpose]);
-      return true;
+      return { target: found.target ?? null };
     });
     if (!done) throw invalidLink();
+    return done.target;
   }
 
   async profile(accountId: string) {

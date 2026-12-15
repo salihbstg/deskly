@@ -242,15 +242,16 @@ Sistem genelindeki kimlik; e-posta benzersizdir. Hesap token'ı **hiçbir şirke
 
 | Uç | Body | Başarılı | Sınır (15 dk) |
 | --- | --- | --- | --- |
-| `POST /auth/account/setup-requests` | `{ email }` | `202`; hesap varsa sıfırlama bağlantısı gider | adres 3, IP 10 |
-| `POST /auth/account/setup` | `{ token, password }` | `201` access token + çerez; hesap burada oluşur | IP 10 |
+| `POST /auth/account/setup-requests` | `{ email, target? }` | `202`; hesap varsa sıfırlama bağlantısı gider | adres 3, IP 10 |
+| `POST /auth/account/setup` | `{ token, password }` | `201` access token + çerez (hedef varsa `target`); hesap burada oluşur | IP 10 |
 | `POST /auth/account/sessions` | `{ email, password }` | `201` access token + çerez | adres 10, IP 20 |
-| `POST /auth/account/password-reset-requests` | `{ email }` | `202` | adres 3, IP 10 |
-| `POST /auth/account/password-resets` | `{ token, password }` | `204`; tüm hesap oturumları kapanır | IP 10 |
+| `POST /auth/account/password-reset-requests` | `{ email, target? }` | `202` | adres 3, IP 10 |
+| `POST /auth/account/password-resets` | `{ token, password }` | `204`, hedef varsa `200 { target }`; tüm hesap oturumları kapanır | IP 10 |
 | `GET /auth/account/me` | - | `200 { type: "ACCOUNT", accountId, email }` | - |
 
 - **Hatalar:** `400 VALIDATION_ERROR`; `401 VERIFICATION_LINK_INVALID` (bağlantı geçersiz, kullanılmış veya adresin hesabı zaten var); `401 INVALID_CREDENTIALS` (yanlış parola, hesap yok veya pasif: ayırt edilmez); `429`.
 - İstek uçlarının yanıtı hesabın varlığını belli etmez.
+- `target` (isteğe bağlı): `{ type: "staff" | "customer", companyId: UUID, ticketId: UUID }`. Bağlantı başka cihazda açılsa da bildirimdeki talebe dönülebilsin diye token ile saklanır ve geri döner. Yalnızca yönlendirme ipucudur: URL kabul edilmez, yetki vermez, varlığı denetlenmez; erişim talep açılırken uygulanır.
 
 ### Üyelikler ve şirket bağlamı
 

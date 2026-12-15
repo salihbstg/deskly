@@ -8,7 +8,12 @@ import { PageHeader } from '@/components/shared/page-header'
 import { SubmitButton } from '@/components/shared/submit-button'
 import { TextField } from '@/components/shared/text-field'
 import { resetAccountPassword, setUpAccount } from '@/features/auth/api'
-import { consumeReturnTo } from '@/features/auth/return-to'
+import {
+  consumeReturnTo,
+  forgetReturnTo,
+  rememberReturnTo,
+  ticketLinkPath,
+} from '@/features/auth/return-to'
 import { sessionStore } from '@/features/auth/session-store'
 import { useFragmentParams } from '@/features/auth/use-fragment-params'
 import { ApiError } from '@/lib/api/api-error'
@@ -74,10 +79,18 @@ function SetPasswordForm({
   })
   const mutation = useMutation({
     mutationFn: async (password: string) => {
-      if (kind === 'reset') return resetAccountPassword(token!, password)
-      const { accessToken } = await setUpAccount(token!, password)
+      if (kind === 'reset') {
+        const reset = await resetAccountPassword(token!, password)
+        // Girişten sonra bağlantının istendiği talebe dönülür.
+        if (reset) rememberReturnTo('account', ticketLinkPath(reset.target))
+        return
+      }
+      const { accessToken, target } = await setUpAccount(token!, password)
       sessionStore.set('account', accessToken)
-      await navigate(consumeReturnTo('account'), { replace: true })
+      // E-postadaki hedef bu cihazdaki kayıttan önce gelir.
+      const next = target ? ticketLinkPath(target) : consumeReturnTo('account')
+      if (target) forgetReturnTo('account')
+      await navigate(next, { replace: true })
     },
   })
   const send = useSingleFlight(({ password }: { password: string }) =>
